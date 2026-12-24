@@ -1,4 +1,5 @@
 #include "cli.hpp"
+#include "repl.hpp"
 
 #include <pi/coding-agent/session.hpp>
 #include <pi/coding-agent/system_prompt.hpp>
@@ -22,7 +23,7 @@ std::string sessionId() {
 }
 
 void addTools(const Options& options, const fs::path& root, agent::AgentLoopConfig& cfg) {
-    const bool interactive = terminalInput() || options.approvalInput;
+    const bool interactive = (terminalInput() && terminalOutput()) || options.approvalInput;
     cfg.toolExecution = agent::ToolExecutionMode::Sequential;
     auto file = [interactive, root](const FileChange& change, const ai::CancellationToken& token) {
         if (!interactive || interrupted() || token.requested()) return false;
@@ -73,15 +74,21 @@ void answer(const ai::AssistantMessage& message) {
     for (const auto& block : message.content)
         if (auto* text = std::get_if<ai::TextContent>(&block)) writeLine(text->text);
 }
+
+bool validInput(const std::string& input) {
+    if (input.find('\0') != std::string::npos) return false;
+    try {
+        (void)Json(input).dump();
+        return true;
+    } catch (const Json::exception&) {
+        return false;
+    }
+}
 } // namespace
 
-int runPrint(const Options& options) {
+int runSession(const Options& options) {
     for (const auto& input : options.prompts) {
-        try {
-            (void)Json(input).dump();
-        } catch (const Json::exception&) {
-            throw std::runtime_error("prompt must be UTF-8");
-        }
+        if (!validInput(input)) throw std::runtime_error("prompt must be UTF-8");
     }
     const auto root = fs::current_path();
     std::optional<ModelSelection> selection;
@@ -104,17 +111,24 @@ int runPrint(const Options& options) {
         store->appendModelChange(cfg.model);
     }
     auto saved = initial.initialMessages.size();
-    agent::Agent runtime(std::move(cfg), std::move(initial));
+    const auto model = cfg.model.provider + "/" + cfg.model.id;
+    Repl repl(options.repl && terminalColor());
     bool outputFailed = false;
+    agent::Agent runtime(std::move(cfg), std::move(initial));
     if (options.json) {
         if (store)
             emitLine(store->document().header.wire);
         else
             emitLine(makeSessionHeader(root, sessionId()).wire);
+    }
+    if (options.json || options.repl) {
         runtime.subscribe([&](const agent::AgentEvent& event) {
             if (outputFailed) return;
             try {
-                emitLine(sessionEvent(event));
+                if (options.repl)
+                    repl.render(event);
+                else
+                    emitLine(sessionEvent(event));
             } catch (const std::exception&) {
                 outputFailed = true;
                 runtime.abort();
@@ -122,9 +136,22 @@ int runPrint(const Options& options) {
         });
     }
 
-    for (std::size_t i = 0; i < options.prompts.size(); ++i) {
+    std::size_t i = 0;
+    while (i < options.prompts.size() || options.repl) {
         if (interrupted()) return interrupted();
-        auto done = runtime.prompt(options.prompts[i]);
+        std::string input;
+        if (i < options.prompts.size()) {
+            input = options.prompts[i++];
+        } else {
+            auto line = repl.next(model);
+            if (!line) return interrupted();
+            input = std::move(*line);
+            if (!validInput(input)) {
+                writeLine("Expected UTF-8 text.");
+                continue;
+            }
+        }
+        auto done = runtime.prompt(std::move(input));
         while (done.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready) {
             if (interrupted()) {
                 runtime.abort();
@@ -137,14 +164,25 @@ int runPrint(const Options& options) {
             for (; saved < state.messages.size(); ++saved)
                 store->appendMessage(state.messages[saved]);
         }
+        if (outputFailed) throw std::runtime_error("cannot write events");
+        if (options.repl) {
+            repl.finish();
+            if (consumeCancel()) {
+                writeLine("Cancelled");
+                continue;
+            }
+        }
         if (interrupted()) return interrupted();
-        if (outputFailed) throw std::runtime_error("cannot write JSON events");
         if (state.messages.empty()) throw std::runtime_error("missing model response");
         const auto* last = std::get_if<ai::AssistantMessage>(&state.messages.back());
         if (!last) throw std::runtime_error("expected final assistant response");
-        if (last->stopReason == ai::StopReason::Error || last->stopReason == ai::StopReason::Aborted)
-            throw std::runtime_error(last->errorMessage.value_or("request failed"));
-        if (!options.json && i + 1 == options.prompts.size()) answer(*last);
+        if (last->stopReason == ai::StopReason::Error || last->stopReason == ai::StopReason::Aborted) {
+            const auto error = last->errorMessage.value_or("request failed");
+            if (!options.repl) throw std::runtime_error(error);
+            writeLine("Error: " + terminalText(error));
+            continue;
+        }
+        if (!options.repl && !options.json && i == options.prompts.size()) answer(*last);
     }
     return 0;
 }

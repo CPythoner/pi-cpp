@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(picpp VERSION 0.1.0 LANGUAGES CXX)
+project(picpp VERSION 0.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -92,7 +92,7 @@ target_include_directories(pi_coding_agent
 )
 target_link_libraries(pi_coding_agent PUBLIC pi::agent)
 
-add_executable(picpp apps/picpp/main.cpp apps/picpp/terminal.cpp apps/picpp/print.cpp)
+add_executable(picpp apps/picpp/main.cpp apps/picpp/terminal.cpp apps/picpp/print.cpp apps/picpp/repl.cpp)
 target_include_directories(picpp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(picpp PRIVATE pi::coding-agent)
 

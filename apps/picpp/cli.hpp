@@ -7,6 +7,7 @@
 
 namespace picpp {
 struct Options {
+    bool repl = false;
     bool json = false;
     bool projectInstructions = false;
     bool approvalInput = false;
@@ -17,11 +18,17 @@ struct Options {
 };
 
 void setupTerminal();
+bool terminalOutput();
+bool terminalColor();
+bool consumeCancel();
+std::optional<std::string> readTerminalLine();
+std::string terminalText(const std::string& text);
+void writeText(const std::string& text);
 void writeLine(const std::string& text);
 int interrupted();
 bool terminalInput();
 std::string readPrompt();
 bool approve(const std::string& preview);
 std::filesystem::path defaultConfig();
-int runPrint(const Options& options);
+int runSession(const Options& options);
 } // namespace picpp
