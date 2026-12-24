@@ -106,3 +106,7 @@ if(WIN32)
         NO_DEFAULT_PATH REQUIRED)
     target_compile_definitions(test_bash_tool PRIVATE PI_TEST_BASH="${test_git_bash}")
 endif()
+
+picpp_add_sdk_consumer_test(test_workspace_replay
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_workspace_replay.cpp" pi::coding-agent)
+set_tests_properties(test_workspace_replay PROPERTIES TIMEOUT 30)
