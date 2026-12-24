@@ -24,7 +24,7 @@ python3 tests/reference/run_agent_differential.py --pi-root "$pi_root" \
 
 cmake -S tests/reference -B build/sdk-consumers -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/sdk-consumers --parallel "$jobs"
-for tool in read mutation bash; do
+for tool in read mutation bash prompt; do
     python3 "tests/reference/run_${tool}_differential.py" \
         --pi-root "$pi_root" --cpp-runner "build/sdk-consumers/${tool}_consumer"
 done
