@@ -16,7 +16,7 @@
 **唯一开发目标为 `v0.1.1` REPL 与会话恢复。** 最新发布为 [v0.1.0](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0)。
 
 1. P01、P02、S01、P03、S02 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。合并、标签与附件校验见[发布记录](closeout/v0.1.0.md)。
-2. 按 [TERM-01 设计](design/v0.1.1.md)先做行式交互、流式输出、工具状态与取消，验证非 TTY 降级。会话查询及按 ID 恢复随后接入。
+2. [TERM-01](design/v0.1.1.md) 已接入行式对话、流式文本、工具状态、取消和非 TTY 分流。下一项明确命令与会话文件的关系，再实现模型切换、/clear、/new、/save。
 3. 保留原工作树中的跨版本预览。v0.1.2 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
@@ -229,6 +229,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | print CLI | Compatible | v0.1.0 | Partial · [9 组真实 CLI 对照与进程回归](design/v0.1.0.md#p03-本地验收记录)。精确模型选择，显式存盘，文件变更和 Bash 逐次审批 |
 | Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · v3 九类记录、追加、末条父链与已有摘要通过[本地验收](design/v0.1.0.md#s01-本地验收记录)。选支和自动压缩未开放 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
+| 行式 REPL | Compatible 或文档化 Partial | v0.1.1 | Partial · [TERM-01](design/v0.1.1.md) 支持多轮、工具状态与当前轮取消。命令和按 ID 恢复未齐 |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
 | RPC | Compatible 或文档化 Partial | v0.2.1 | Planned |
 | grep/find/ls | Compatible | v0.2.1 | Partial · 仅 find / grep 预览 |
@@ -251,7 +252,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 已发布 · 标签与三个安装包已核对 |
-| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | **当前** · TERM-01 |
+| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | **当前** · TERM-01 行式交互已接入，继续命令与恢复 |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
 | `v0.2.0` | **好用** | TUI | 先验证 FTXUI，保留 REPL 降级，SDK 不依赖 UI | 冻结预览 · T01–T02 |
@@ -416,13 +417,13 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 关联任务　[TERM-01 设计与验收](design/v0.1.1.md)。全屏 TUI 的恢复预览不计入行模式验收。
 
-- [ ] **未开始** line REPL + ANSI streaming + tool blocks。
-- [ ] **未开始** Ctrl+C 当前轮取消。
-- [ ] **未开始** `/help /model /clear /new /save /exit`。
-- [ ] **未开始** Windows VT/UTF-8；non-TTY fallback。
+- [x] **TERM-01 本地通过** 行式多轮对话、ANSI 样式、增量文本与工具起止状态。
+- [x] **TERM-01 本地通过** Ctrl+C 当前轮取消，保留进程继续对话。
+- [ ] **TERM-01 部分** 已支持 `/help`、`/model` 查询和 `/exit`。待补模型切换与 `/clear /new /save`。
+- [x] **TERM-01 本地通过** Windows 宽字符输入输出、已有 VT 模式及无颜色降级，重定向自动走 print。
 - [ ] **未开始** session tree 基础 path query。
 - [ ] **未开始** `--continue` / `--resume <id>`。
-- [ ] **未开始** REPL 只消费 coding-agent public API/event。
+- [x] **TERM-01 本地通过** REPL 通过 `pi::coding-agent` 及其公开依赖消费 SDK 事件，未引用私有头文件。
 
 ---
 

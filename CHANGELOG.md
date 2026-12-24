@@ -2,6 +2,10 @@
 
 本仓库所有显著变更记录。每个版本与 `docs/design/vX.Y.Z.md`、CHANGELOG 和 git tag 一一对应。
 
+## [Unreleased]
+
+- v0.1.1 的 TERM-01 增加行式交互、流式文本、工具执行状态、当前轮取消和 `/help`、`/model` 查询、`/exit`。双终端默认进入对话，管道和重定向自动使用 print。重定向时只有显式 `--approve-stdin` 可从标准输入取得审批。
+
 ## [v0.1.0] - 2026-12-25
 
 - 新增 `SystemPromptOptions` 与 `buildSystemPrompt`，可按工具顺序生成指引、追加项目上下文和本地日期与目录。CodingAgent 的新重载显式启用此行为。原构造方式不变。

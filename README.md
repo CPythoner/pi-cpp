@@ -56,6 +56,7 @@ pi::coding_agent
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
+| v0.1.1 | REPL + resume | [开发中，已支持行式对话](docs/design/v0.1.1.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -84,10 +85,10 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-v0.1.0 的版本输出
+当前开发分支的版本输出
 
 ```text
-picpp v0.1.0
+picpp v0.1.1
 ```
 
 [CodingAgent](include/pi/coding-agent/coding_agent.hpp) 接收工作区和 AgentLoopConfig，默认增加只读文本工具。独立使用 [createReadTool](include/pi/coding-agent/tools.hpp) 时链接 `pi::coding-agent`。参见[独立调用与审批示例](tests/consumer/test_coding_agent_sdk.cpp)。写入、编辑和 Bash 分别由宿主显式启用。
@@ -169,6 +170,14 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 ```
 
 将返回值传给下方的 `runTask`。显式选择优先于默认项。两者都缺失时，目录中必须只有一个模型。密钥字段仅接受 `$NAME` 或 `${NAME}`，每次请求从当前进程环境读取。请勿将密钥写进配置、请求地址或提示词。配置入口仅支持 OpenAI-compatible 的 `openai-completions`，要求 HTTPS，本机回环地址可用 HTTP。模型级地址可覆盖提供方地址，使用同一个提供方凭据，请检查两者。请求不跟随重定向。详细限制见 [P02 配置契约](docs/design/v0.1.0.md#p02-实现契约)。
+
+### 在 v0.1.1 开发分支使用行式对话
+
+配置模型和环境变量后，在终端启动 `./build/release/picpp`。在 `picpp>` 后输入问题，回车发送。模型回答分段显示，工具调用标出开始、完成或失败。Ctrl+C 取消当前轮并回到提示符。输入 `/help` 查看帮助，`/model` 查看当前模型，`/exit` 退出。默认只启用 read。
+
+指定 `--session FILE` 可保存或继续已有的 v3 会话。默认只在内存里保留历史。当前还不支持按 ID 查找会话。打开 `NO_COLOR=1` 或设置 `TERM=dumb` 可关闭样式。Windows 使用系统控制台的宽字符接口，只有输出已支持虚拟终端序列时才使用颜色。
+
+只要输入或输出被重定向，就自动以 print 方式运行，无需 `-p`。此时不会等待键盘审批。明确启用 `--approve-stdin` 的自动化调用仍按原协议读取审批。v0.1.0 发布包请使用下方的显式 print 命令。
 
 ### 运行 print 命令行
 
@@ -271,7 +280,7 @@ void enableBash(pi::agent::AgentLoopConfig& config,
 
 默认超时上限 10 秒。POSIX 使用 `/bin/bash`，Windows 使用 Git for Windows 的 Bash。非标准安装时将 `options.shellPath` 设为可信的绝对路径，例如 Git 安装目录中的 `usr/bin/bash.exe`。参见[调用契约](docs/design/v0.0.4.md#调用契约)和[四工具调用示例](tests/reference/bash/main.cpp)。示例只允许内置测试命令，生产宿主需自行接入逐次审批。
 
-从 `v0.0.3` 起，SDK 提供 Agent 主循环与工具调度。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。当前命令行支持单次任务。交互式 REPL 留在 v0.1.1。
+从 `v0.0.3` 起，SDK 提供 Agent 主循环与工具调度。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。行式交互和单次任务共用相同的运行时。
 
 ## 本地要求
 

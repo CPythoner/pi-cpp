@@ -47,6 +47,7 @@
 - [v0.0.3](design/v0.0.3.md)
 - [v0.0.4](design/v0.0.4.md)
 - [v0.1.0](design/v0.1.0.md)
+- [v0.1.1](design/v0.1.1.md)
 
 设计文档可以引用 `architecture/` 和 `engineering/`，但不应复制整篇长期知识。
 
