@@ -90,7 +90,7 @@ def run(cli, server, base):
             server.script = [call("write", path="forbidden", content="unsafe"), "redirected"]
             proc = subprocess.run([cli, "--tools", "write", "redirect"], stdin=slave, cwd=root, env=env,
                                   capture_output=True, timeout=8)
-            check(proc.returncode == 0 and proc.stdout == b"redirected\\n" and not proc.stderr,
+            check(proc.returncode == 0 and proc.stdout == b"redirected\n" and not proc.stderr,
                   "redirected stdout must never prompt for approval")
             check(not (root / "forbidden").exists() and not server.script, "unexpected write")
         finally:
