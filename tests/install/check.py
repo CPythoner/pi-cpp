@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "reference"))
@@ -99,8 +100,9 @@ def main():
     parser.add_argument("--bash", type=Path, required=True)
     args = parser.parse_args()
     suffix = ".exe" if os.name == "nt" else ""
-    with tempfile.TemporaryDirectory(prefix="picpp-sdk-") as tmp:
-        base = Path(tmp).resolve()
+    tmp = tempfile.TemporaryDirectory(prefix="picpp-sdk-")
+    try:
+        base = Path(tmp.name).resolve()
         stage, prefix = base / "stage", base / "moved SDK"
         subprocess.run([args.cmake, "--install", args.build, "--config", args.config, "--prefix", stage],
                        check=True, stdout=subprocess.DEVNULL)
@@ -117,6 +119,16 @@ def main():
             finally:
                 server.shutdown()
                 thread.join()
+    finally:
+        # Windows may briefly keep the just-exited consumer executable locked.
+        for attempt in range(6):
+            try:
+                tmp.cleanup()
+                break
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in (5, 32) or attempt == 5:
+                    raise
+                time.sleep(0.1 * 2 ** attempt)
 
 
 if __name__ == "__main__":
