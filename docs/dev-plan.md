@@ -13,11 +13,11 @@
 
 ## 0. 当前执行顺序（2026-12-24）
 
-**唯一开发目标为 `v0.0.3` Agent 主循环，当前推进 A08 候选验收。** 独立候选 `4049f9c` 构建号为 `v0.0.3`。最新发布标签仍为 `v0.0.2`。跨版本预览保留在原工作树，以下预览状态按[审计快照](audit/2026-12-24-version-alignment.md)记录。
+**唯一开发目标为 `v0.0.4` 编程工具，当前推进 W01 公开入口与文本读取。** 最新发布为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
 
-1. R02 已关闭。按[上版标签规则](closeout/v0.0.2.md)核对本地和 origin 的 `v0.0.2`，解引用后均为 `920d14c`。
-2. 按 [v0.0.3 设计](design/v0.0.3.md)核对 [A01–A08 候选验收](closeout/v0.0.3.md)。保持候选范围，继续核对三平台 CI、Compatibility、合并点和标签。
-3. `v0.0.4` 起均未启动正式开发。保留现有本地预览，只在各自版本重新评估、移入和验收。禁止用集成预览替代前序里程碑，禁止把 Qt 引入 pi-cpp。
+1. R02 和 A08 已关闭。三平台与上游差分通过，主干和附注标签核验见[发布记录](closeout/v0.0.3.md)。
+2. 按 [v0.0.4 设计](design/v0.0.4.md)推进 W01–W04。先用独立 consumer 验证公开 API 与 read，再补写入队列、审批和进程生命周期，最后验证完整工具链。
+3. 保留原工作树中的跨版本预览。v0.1.0 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
 勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
@@ -245,8 +245,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 |---|---|---|---| --- |
 | `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
-| `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | **当前** · A01–A07 候选通过，A08 发布未完成 |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 冻结预览 · W01–W04 |
+| `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W01 进行中 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
@@ -360,7 +360,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **A05** 覆盖外部销毁、监听器内释放最后一个所有者、流和工具中止后同实例恢复、监听器异常与新请求。
 - [x] **A06** 明确支持的 Schema 子集。未知约束、深度超限与无效正则拒绝执行。覆盖未使用分支、Unicode 长度及按调用 ID 回填错误。
 - [x] **A07** ScriptedProvider、FakeTool、独立 `test_agent_sdk` 及其余两层 consumer 均可构建运行。
-- [ ] **A08** 候选验收记录已建立。仍待托管 CI、Compatibility、合并点和最终标签复核。未进入下一版。
+- [x] **A08** PR #2 和主干 CI 与 Compatibility 通过，v0.0.3 附注标签指向合并点 `fa2b241`，正式版已发布。
 
 **验收重点：** 多条 steer/followUp、不丢消息、工具顺序、取消、错误恢复与 pi 一致。
 
@@ -368,7 +368,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.0.4 — coding-agent 工具四件套
 
-关联任务　W01–W04。未到本版本前保持冻结。
+关联任务　[W01–W04 设计](design/v0.0.4.md)。W01 正在开发。
 
 本机 POSIX 预览已接入 read、write、edit、bash、find 和 grep，复用桌面和终端的审批与结果处理。见预览工作树中的 `docs/design/workspace-preview.md`。版本清单仍按完整跨平台要求验收。
 
