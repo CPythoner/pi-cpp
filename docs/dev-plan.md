@@ -397,7 +397,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 **目标阶段为能用。**
 
 - [x] **P01 本地通过** 系统提示词覆盖工具、指引、根目录 AGENTS.md、目录和日期。见[对照范围](design/v0.1.0.md#p01-上游对照与复测)。
-- [ ] **P02 下一项** 已核对上游配置解析，待实现 settings、自定义 OpenAI-compatible 模型和环境变量凭据。
+- [ ] **P02 进行中** 已核对上游配置解析，待实现 settings、自定义 OpenAI-compatible 模型和环境变量凭据。
 - [ ] **未开始** 完整 SessionHeader / SessionEntry wire union：message、thinking_level_change、model_change、compaction、branch_summary、custom、custom_message、label、session_info。
 - [ ] **未开始** 尚未开放行为的 entry 至少 parse/preserve/dump。
 - [ ] **S01 未开始** append-only JSONL storage。

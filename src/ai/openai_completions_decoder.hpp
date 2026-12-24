@@ -17,7 +17,8 @@ class OpenAIChatCompletionsDecoder {
 public:
     OpenAIChatCompletionsDecoder(
         Model model,
-        std::int64_t timestamp = 0);
+        std::int64_t timestamp = 0,
+        bool includeErrorDetails = true);
 
     OpenAIChatCompletionsDecoder(const OpenAIChatCompletionsDecoder&) = delete;
     OpenAIChatCompletionsDecoder& operator=(const OpenAIChatCompletionsDecoder&) = delete;
@@ -61,6 +62,7 @@ private:
     AssistantMessageEventStream stream_;
     SseParser parser_;
 
+    bool includeErrorDetails_;
     bool started_ = false;
     bool terminal_ = false;
     bool hasFinishReason_ = false;

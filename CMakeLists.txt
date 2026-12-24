@@ -64,6 +64,7 @@ target_link_libraries(pi_agent PUBLIC pi::ai Threads::Threads)
 # coding-agent SDK：v0.0.4 起加入 coding tools；v0.0.1 已冻结依赖与 public include 边界。
 add_library(pi_coding_agent STATIC
     src/coding-agent/coding_agent.cpp
+    src/coding-agent/config.cpp
     src/coding-agent/system_prompt.cpp
     src/coding-agent/bash.cpp
     src/coding-agent/workspace.cpp

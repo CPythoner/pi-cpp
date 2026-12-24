@@ -36,9 +36,11 @@ bool isEncryptedReasoningDetail(const nlohmann::json& detail) {
 
 OpenAIChatCompletionsDecoder::OpenAIChatCompletionsDecoder(
     Model model,
-    std::int64_t timestamp)
+    std::int64_t timestamp,
+    bool includeErrorDetails)
     : model_(std::move(model)),
-      parser_([this](SseEvent event) { onSseEvent(std::move(event)); }) {
+      parser_([this](SseEvent event) { onSseEvent(std::move(event)); }),
+      includeErrorDetails_(includeErrorDetails) {
     output_.api = model_.api;
     output_.provider = model_.provider;
     output_.model = model_.id;
@@ -82,7 +84,9 @@ void OpenAIChatCompletionsDecoder::onSseEvent(SseEvent event) {
         const auto chunk = nlohmann::json::parse(event.data);
         processChunk(chunk);
     } catch (const std::exception& error) {
-        terminateError(std::string("Failed to parse OpenAI SSE JSON: ") + error.what(), StopReason::Error);
+        std::string message = "Failed to parse OpenAI SSE JSON";
+        if (includeErrorDetails_) message += std::string(": ") + error.what();
+        terminateError(std::move(message), StopReason::Error);
     }
 }
 
@@ -284,7 +288,9 @@ void OpenAIChatCompletionsDecoder::applyFinishReason(std::string_view reason) {
         output_.errorMessage.reset();
     } else {
         output_.stopReason = StopReason::Error;
-        output_.errorMessage = std::string("Provider finish_reason: ") + std::string(reason);
+        output_.errorMessage = includeErrorDetails_
+            ? std::string("Provider finish_reason: ") + std::string(reason)
+            : "Provider returned an unknown finish reason";
     }
 }
 

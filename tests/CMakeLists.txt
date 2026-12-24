@@ -113,3 +113,19 @@ set_tests_properties(test_workspace_replay PROPERTIES TIMEOUT 30)
 
 picpp_add_sdk_consumer_test(test_system_prompt
     "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_system_prompt.cpp" pi::coding-agent)
+
+picpp_add_sdk_consumer_test(test_model_config
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_model_config.cpp" pi::coding-agent)
+
+# The real HTTP round trip needs only a local Python interpreter and loopback.
+if(PROJECT_IS_TOP_LEVEL)
+    add_executable(config_consumer reference/config/main.cpp)
+    target_link_libraries(config_consumer PRIVATE pi::coding-agent)
+    find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME test_config_http COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_config_http.py"
+            --cpp-runner $<TARGET_FILE:config_consumer>)
+        set_tests_properties(test_config_http PROPERTIES TIMEOUT 45)
+    endif()
+endif()
