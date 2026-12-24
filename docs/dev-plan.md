@@ -13,10 +13,10 @@
 
 ## 0. 当前执行顺序（2026-12-24）
 
-**唯一开发目标为 `v0.0.4` 编程工具，当前推进 W01 公开入口与文本读取。** 最新发布为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
+**唯一开发目标为 `v0.0.4` 编程工具，W01 的公开入口与文本读取已通过本地三平台测试。下一项是 W02 文件修改队列及 W01 写入与编辑。** 最新发布为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
 
 1. R02 和 A08 已关闭。三平台与上游差分通过，主干和附注标签核验见[发布记录](closeout/v0.0.3.md)。
-2. 按 [v0.0.4 设计](design/v0.0.4.md)推进 W01–W04。先用独立 consumer 验证公开 API 与 read，再补写入队列、审批和进程生命周期，最后验证完整工具链。
+2. 按 [v0.0.4 设计](design/v0.0.4.md)推进 W01–W04。从 W02 同路径队列与陈旧变更拒绝的失败测试开始。随后接入写入、编辑、审批和进程生命周期，最后验证完整工具链。
 3. 保留原工作树中的跨版本预览。v0.1.0 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
@@ -220,10 +220,10 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 |---|---|---| --- |
 | ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate | Partial · build-tree 消费已测，未冻结 |
 | agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 计划完成主干 | Partial · 独立 Agent consumer 已通过，未冻结 |
-| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · 预览接口，缺正式 facade |
+| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · CodingAgent 和 createReadTool 独立消费已测，其余工具待接入 |
 | Message / Event wire | Compatible | v0.0.2 起 differential gate | Partial · 仅对通过差分的三条 L1、十五条 Agent 轨迹承诺对应字段 |
 | Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
-| read/write/edit/bash | Compatible | v0.0.4 | Partial · POSIX 工作区预览 |
+| read/write/edit/bash | Compatible | v0.0.4 | Partial · read 的 107 组文本与越界对照通过，其余仅有 POSIX 预览 |
 | Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · 自有 JSONL v1，无树和压缩 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
@@ -246,7 +246,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W01 进行中 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W01 部分通过，下一步 W02 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
@@ -368,19 +368,19 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.0.4 — coding-agent 工具四件套
 
-关联任务　[W01–W04 设计](design/v0.0.4.md)。W01 正在开发。
+关联任务　[W01–W04 设计](design/v0.0.4.md)。W01 读取部分见[验证记录](design/v0.0.4.md#读取验收记录)。
 
 本机 POSIX 预览已接入 read、write、edit、bash、find 和 grep，复用桌面和终端的审批与结果处理。见预览工作树中的 `docs/design/workspace-preview.md`。版本清单仍按完整跨平台要求验收。
 
 **目标：** 在 agent SDK 上建立 coding domain SDK，真正能修改项目。
 
-- [ ] **未开始** `<pi/coding-agent/coding_agent.hpp>` facade。
-- [ ] **未开始** `<pi/coding-agent/tools.hpp>` tool registry/factory。
-- [ ] **部分** read：范围/行号/截断/二进制策略。
+- [x] **W01** `<pi/coding-agent/coding_agent.hpp>` 公开入口与 Agent 读取调用，保留宿主审批。
+- [ ] **W01 部分** `<pi/coding-agent/tools.hpp>` 已提供 createReadTool，待补其余工厂。
+- [x] **W01 文本子集** read 范围、行号、完整行截断、二进制拒绝。Windows 链接专项仍待 W04。
 - [ ] **部分** write：整文件/父目录。
 - [ ] **部分** edit：唯一匹配、行尾保持、失败上下文、diff。
 - [ ] **部分** bash：reproc++、timeout/cancel、POSIX process group、Windows Job Object。
-- [ ] **未开始** file mutation queue。
+- [ ] **W02 下一项** 同路径修改队列，覆盖并发双写、审批后版本变化和拒绝时零写入。
 - [ ] **部分** beforeToolCall / afterToolCall hook。
 - [ ] **部分** schema validation 错误转 ToolResult。
 

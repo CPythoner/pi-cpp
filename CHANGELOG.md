@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- v0.0.4 开发中。新增只读工作区入口 `CodingAgent` 和 `createReadTool`，支持 UTF-8 文本范围、截断和续读。详见[工具设计与验证范围](docs/design/v0.0.4.md)。
+
 ## [v0.0.3] - 2026-12-24
 
 ### Agent SDK
