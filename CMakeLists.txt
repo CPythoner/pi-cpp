@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(picpp VERSION 0.0.2 LANGUAGES CXX)
+project(picpp VERSION 0.0.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,10 +42,14 @@ target_link_libraries(pi_ai
     PRIVATE cpr::cpr
 )
 
-# agent SDK：AgentMessage、L2 AgentEvent；v0.0.3 起加入 Agent/runLoop/tool abstraction。
+# agent SDK：AgentMessage、L2 AgentEvent，以及 v0.0.3 的 Agent/runLoop/tool runtime。
 add_library(pi_agent STATIC
     src/agent/message.cpp
     src/agent/events.cpp
+    src/agent/agent.cpp
+    src/agent/agent_loop.cpp
+    src/agent/convert_to_llm.cpp
+    src/agent/tool_validation.cpp
 )
 add_library(pi::agent ALIAS pi_agent)
 target_include_directories(pi_agent
@@ -54,7 +58,8 @@ target_include_directories(pi_agent
     PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
-target_link_libraries(pi_agent PUBLIC pi::ai)
+find_package(Threads REQUIRED)
+target_link_libraries(pi_agent PUBLIC pi::ai Threads::Threads)
 
 # coding-agent SDK：v0.0.4 起加入 coding tools；v0.0.1 已冻结依赖与 public include 边界。
 add_library(pi_coding_agent INTERFACE)

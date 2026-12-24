@@ -12,7 +12,7 @@ void printHelp(std::ostream& out) {
     out << "Usage:\n"
            "  picpp --version\n"
            "  picpp --help\n\n"
-           "v0.0.2 exposes Provider/SSE runtime through the pi::ai SDK.\n"
+           "v0.0.3 exposes the Agent runtime through the pi::agent SDK.\n"
            "Interactive agent CLI is planned for v0.1.0.\n";
 }
 

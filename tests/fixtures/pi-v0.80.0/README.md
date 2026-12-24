@@ -135,3 +135,76 @@ Each generated fixture set records or inherits from this document:
 ## Status
 
 The exact baseline metadata, real source runner, local deterministic SSE harness, canonical checked-in traces and three-way Compatibility gate are all active. These fixtures are compatibility evidence for pi `v0.80.0`; future additions must be generated from the same exact baseline unless the project explicitly changes its semantic baseline.
+
+## Agent differential harness (v0.0.3)
+
+`v0.0.3` adds an agent-level gate on top of the provider gate. It drives the
+upstream `packages/agent` `Agent` class with a deterministic scripted
+`streamFn` and fake tools, and drives the public pi-cpp `Agent` with the same
+scenario, then compares normalized JSONL.
+
+```text
+tests/reference/scenarios/agent.json
+        │
+        ├─ pi v0.80.0 Agent + scripted streamFn/fake tools
+        │       └─ llm_request / agent_event / state JSONL
+        │
+        └─ pi-cpp public Agent + the same script/fakes
+                └─ llm_request / agent_event / state JSONL
+```
+
+Trace lines:
+
+- `llm_request` — one line per provider request: model, system prompt,
+  normalized messages and tool definitions. The pi reference runner applies
+  `transformMessages` before recording so both sides show the effective wire
+  messages (including tool-history repair).
+- `agent_event` — every `AgentEvent` with timestamps removed and stable
+  business fields preserved (ordering, roles, content, tool pairing,
+  stopReason, usage totals, errors).
+- `state` — final `isStreaming`, `errorMessage` and transcript snapshot.
+
+Scenarios cover: plain text stop, single and parallel tool loops, steering,
+follow-up revival, `QueueMode.all`, abort during streaming, tool errors,
+terminate aggregation, orphan tool-call repair, continuation from an assistant
+tail with queued steering, blocked tools, `afterToolCall` overrides, tool
+updates and argument-validation failures.
+
+Normalization boundaries:
+
+- removed: timestamps and monetary cost fields;
+- preserved: event order, message roles/types, tool call ids/arguments,
+  tool-result order, stopReason, usage token counts and error messages;
+- explicitly unordered: `tool_execution_end` order in scenarios listed under
+  `unorderedEventTypes` (parallel execution completion order). Those events
+  may swap only within a contiguous block of tool completions. Every
+  other event and the position of the block stay strictly ordered.
+
+The runner uses ESM and tsx with the upstream tsconfig.json so that
+pi-ai/compat resolves to the pinned checkout's TypeScript sources.
+Run python3 tests/reference/test_agent_differential.py to check that an
+out-of-batch completion or a changed stable field fails the comparison.
+
+Reproduction (same exact checkout as CI):
+
+```bash
+git clone https://github.com/earendil-works/pi .reference/pi
+git -C .reference/pi checkout f08e968c83d92bce5f5fd2f7f20ef37f8cf04a39
+npm ci --ignore-scripts --prefix .reference/pi
+
+cmake --preset release
+cmake --build --preset release --target pi_agent_reference_trace --parallel
+
+python3 tests/reference/run_agent_differential.py \
+  --pi-root .reference/pi \
+  --cpp-runner build/release/tests/pi_agent_reference_trace \
+  --output-dir build/agent-reference-traces \
+  --fixture-dir tests/fixtures/pi-v0.80.0/agent-traces
+```
+
+`agent-traces/` holds the reviewed canonical pi traces. The Compatibility
+workflow verifies:
+
+```text
+checked-in agent-traces fixture == fresh exact pi v0.80.0 == current pi-cpp
+```

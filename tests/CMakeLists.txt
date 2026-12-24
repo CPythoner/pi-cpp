@@ -36,6 +36,13 @@ picpp_add_private_test(test_retry "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_retry.cpp
 picpp_add_private_test(test_thread_guard "${CMAKE_CURRENT_SOURCE_DIR}/util/test_thread_guard.cpp" pi::ai)
 picpp_add_test(test_message_json "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_message_json.cpp" pi::agent)
 picpp_add_test(test_events_json "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_events_json.cpp" pi::agent)
+picpp_add_test(test_agent_api "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_agent_api.cpp" pi::agent)
+picpp_add_test(test_agent_loop "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_agent_loop.cpp" pi::agent)
+picpp_add_test(test_agent_tools "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_agent_tools.cpp" pi::agent)
+picpp_add_test(test_agent_queue "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_agent_queue.cpp" pi::agent)
+picpp_add_test(test_agent_lifecycle "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_agent_lifecycle.cpp" pi::agent)
+picpp_add_private_test(test_agent_repair "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_repair.cpp" pi::agent)
+picpp_add_private_test(test_tool_validation "${CMAKE_CURRENT_SOURCE_DIR}/agent/test_tool_validation.cpp" pi::agent)
 
 # Compatibility trace producer. It is compiled on every platform but only
 # executed by the Linux reference workflow against the exact pi v0.80.0 checkout.
@@ -44,6 +51,14 @@ add_executable(
     "${CMAKE_CURRENT_SOURCE_DIR}/reference/cpp/trace_main.cpp"
 )
 target_link_libraries(pi_reference_trace PRIVATE pi::ai)
+
+# Agent differential trace producer. Compiled on every platform; executed by
+# the Compatibility workflow against the exact pi v0.80.0 checkout.
+add_executable(
+    pi_agent_reference_trace
+    "${CMAKE_CURRENT_SOURCE_DIR}/reference/cpp/agent_trace_main.cpp"
+)
+target_link_libraries(pi_agent_reference_trace PRIVATE pi::agent)
 
 picpp_add_sdk_consumer_test(
     test_ai_sdk
@@ -63,15 +78,16 @@ picpp_add_sdk_consumer_test(
 
 add_test(NAME picpp_version COMMAND $<TARGET_FILE:picpp> --version)
 set_tests_properties(picpp_version PROPERTIES
-    PASS_REGULAR_EXPRESSION "^picpp v0\\.0\\.2"
+    PASS_REGULAR_EXPRESSION "^picpp v0\\.0\\.3"
 )
 
 add_test(NAME picpp_help COMMAND $<TARGET_FILE:picpp> --help)
 set_tests_properties(picpp_help PROPERTIES
-    PASS_REGULAR_EXPRESSION "Provider/SSE runtime through the pi::ai SDK"
+    PASS_REGULAR_EXPRESSION "Agent runtime through the pi::agent SDK"
 )
 
 add_test(NAME picpp_help_default COMMAND $<TARGET_FILE:picpp>)
 set_tests_properties(picpp_help_default PROPERTIES
     PASS_REGULAR_EXPRESSION "Interactive agent CLI is planned for v0.1.0"
 )
+set_tests_properties(test_agent_tools test_agent_queue test_agent_lifecycle PROPERTIES TIMEOUT 30)
