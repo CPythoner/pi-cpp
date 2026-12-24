@@ -1,0 +1,40 @@
+#include <pi/coding-agent/coding_agent.hpp>
+#include <pi/coding-agent/session.hpp>
+#include <pi/coding-agent/tools.hpp>
+
+#include <iostream>
+
+int main(int argc, char** argv) {
+    using namespace pi;
+    using namespace pi::coding_agent;
+    using Json = nlohmann::json;
+    if (argc != 2) return 2;
+    auto cfg = loadModelConfig("../config", ModelSelection{"local", "group/fast"});
+    cfg.convertToLlm = sessionToLlm;
+    cfg.toolExecution = agent::ToolExecutionMode::Sequential;
+
+    // Only approve the exact mutations and command in the offline fixture.
+    auto approve = [](const FileChange& change, const ai::CancellationToken&) {
+        if (change.path != "proof.txt") return false;
+        const auto& args = change.call.args;
+        if (change.call.toolName == "write") return change.creating && args.at("content") == "before\n";
+        const Json expected = Json::array({{{"oldText", "before"}, {"newText", "after"}}});
+        return !change.creating && args.at("edits") == expected;
+    };
+    BashOptions bash;
+    bash.shellPath = std::filesystem::u8path(argv[1]);
+    cfg.tools = {createWriteTool(".", approve), createEditTool(".", approve),
+                 createBashTool(".", [](const BashRequest& r, const ai::CancellationToken&) {
+                     return r.call.args.at("command") == R"cmd(test "$(cat proof.txt)" = after && printf verified)cmd";
+                 }, bash)};
+    auto session = SessionStore::create("../sdk.jsonl", ".", "consumer");
+    session.appendModelChange(cfg.model);
+    CodingAgent app(".", cfg, {}, SystemPromptOptions{});
+    app.agent().prompt("work").get();
+    auto state = app.agent().state();
+    if (state.errorMessage) return 1;
+    for (const auto& message : state.messages) session.appendMessage(message);
+    auto history = SessionStore::open("../sdk.jsonl", ".").document().context();
+    const auto& reply = std::get<ai::AssistantMessage>(history.messages.back());
+    std::cout << std::get<ai::TextContent>(reply.content.at(0)).text << '\n';
+}

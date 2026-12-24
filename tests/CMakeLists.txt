@@ -134,6 +134,14 @@ if(PROJECT_IS_TOP_LEVEL)
             "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_print.py"
             --cli $<TARGET_FILE:picpp> --bash "${test_git_bash}")
         set_tests_properties(test_print PROPERTIES TIMEOUT 90)
+        add_test(NAME test_install COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/install/check.py"
+            --cmake "${CMAKE_COMMAND}" --build "${PROJECT_BINARY_DIR}" --config "$<CONFIG>"
+            --generator "${CMAKE_GENERATOR}" --platform "${CMAKE_GENERATOR_PLATFORM}"
+            --toolset "${CMAKE_GENERATOR_TOOLSET}" --compiler "${CMAKE_CXX_COMPILER}"
+            --bindir "${CMAKE_INSTALL_BINDIR}" --includedir "${CMAKE_INSTALL_INCLUDEDIR}"
+            --bash "${test_git_bash}")
+        set_tests_properties(test_install PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
     endif()
 endif()
 

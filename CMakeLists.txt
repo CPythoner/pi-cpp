@@ -6,6 +6,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+include(GNUInstallDirs)
+if(PROJECT_IS_TOP_LEVEL)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 # 依赖先于警告选项引入（FetchContent 的子目录不继承本目录的 -Werror）
 include(cmake/deps.cmake)
 
@@ -38,7 +43,7 @@ target_include_directories(pi_ai
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 target_link_libraries(pi_ai
-    PUBLIC nlohmann_json
+    PUBLIC "$<BUILD_INTERFACE:nlohmann_json>"
     PRIVATE cpr::cpr
 )
 
@@ -89,7 +94,18 @@ target_link_libraries(pi_coding_agent PUBLIC pi::agent)
 
 add_executable(picpp apps/picpp/main.cpp apps/picpp/terminal.cpp apps/picpp/print.cpp)
 target_include_directories(picpp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(picpp PRIVATE pi::coding-agent fmt::fmt)
+target_link_libraries(picpp PRIVATE pi::coding-agent)
+
+foreach(layer IN ITEMS ai agent coding-agent)
+    string(REPLACE "-" "_" target "pi_${layer}")
+    set_target_properties(${target} PROPERTIES EXPORT_NAME "${layer}")
+    target_compile_features(${target} PUBLIC cxx_std_17)
+    target_include_directories(${target} PUBLIC "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+endforeach()
+
+if(PROJECT_IS_TOP_LEVEL)
+    include(cmake/install.cmake)
+endif()
 
 enable_testing()
 add_subdirectory(tests)
