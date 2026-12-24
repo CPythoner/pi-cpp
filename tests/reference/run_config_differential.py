@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Compare model selection and fields against the pinned pi registry without network access."""
+import argparse
+import itertools
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+from run_agent_differential import verify_reference_checkout
+
+
+def scenarios():
+    for cli, url, api, metadata in itertools.product((False, True), repeat=4):
+        target = {"id": "group/one"}
+        provider = {"baseUrl": "https://test.invalid/v1", "apiKey": "$P02_FIXTURE",
+                    "models": [target, {"id": "two"}]}
+        if url:
+            target["baseUrl"] = "https://second.invalid/v2/"
+        if api:
+            target["api"] = "openai-completions"
+            provider["models"][1]["api"] = "openai-completions"
+        else:
+            provider["api"] = "openai-completions"
+        if metadata:
+            target.update(name="示例", contextWindow=8192, maxTokens=1024,
+                          reasoning=True, input=["text", "image"])
+        doc = {"providers": {"picpp-fixture": provider}}
+        settings = {"defaultProvider": "picpp-fixture", "defaultModel": "two" if cli else "group/one"}
+        yield doc, settings, ["picpp-fixture", "group/one"] if cli else [], False
+
+    for invalid in ("endpoint", "api", "contextWindow", "maxTokens"):
+        provider = {"baseUrl": "https://test.invalid", "api": "openai-completions",
+                    "apiKey": "${P02_FIXTURE}", "models": [{"id": "one"}]}
+        if invalid in ("endpoint", "api"):
+            del provider["baseUrl" if invalid == "endpoint" else "api"]
+        else:
+            provider["models"][0][invalid] = 0
+        yield {"providers": {"picpp-fixture": provider}}, {
+            "defaultProvider": "picpp-fixture", "defaultModel": "one"}, [], True
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--pi-root", type=Path, required=True)
+    parser.add_argument("--cpp-runner", type=Path, required=True)
+    args = parser.parse_args()
+    root = args.pi_root.resolve()
+    verify_reference_checkout(root)
+    subprocess.run(["git", "diff", "--exit-code", "--quiet", "HEAD"], cwd=root, check=True)
+    cases = list(scenarios())
+    runner = Path(__file__).resolve().parent / "config" / "runner.mts"
+    with tempfile.TemporaryDirectory() as tmp:
+        requests = []
+        for i, (doc, settings, selection, _) in enumerate(cases):
+            directory = Path(tmp).resolve() / str(i)
+            directory.mkdir()
+            (directory / "models.json").write_text(json.dumps(doc), encoding="utf8")
+            (directory / "settings.json").write_text(json.dumps(settings), encoding="utf8")
+            requests.append({"directory": str(directory), "selection": selection})
+        raw = subprocess.run([root / "node_modules/.bin/tsx", "--tsconfig", root / "tsconfig.json",
+                              runner, root], cwd=tmp, input=json.dumps(requests).encode(),
+                             stdout=subprocess.PIPE, timeout=60, check=True).stdout.splitlines()
+        if len(raw) != len(cases):
+            raise RuntimeError("Unexpected number of pi model selections")
+        for i, (request, line) in enumerate(zip(requests, raw)):
+            expected = json.loads(line)
+            result = subprocess.run([args.cpp_runner.resolve(), "inspect", *request["selection"]],
+                                    cwd=request["directory"], stdout=subprocess.PIPE, timeout=10)
+            rejected = cases[i][3]
+            actual = json.loads(result.stdout)
+            if rejected:
+                if expected != {"rejected": True} or result.returncode != 1 or not actual.get("error"):
+                    raise RuntimeError(f"Configuration {i} should have been rejected by both runtimes")
+            elif result.returncode or expected != actual:
+                raise RuntimeError(f"Configuration {i}: pi={expected!r}, cpp={actual!r}")
+    print(f"PASS config: {len(cases)} model configurations against pi v0.80.0")
+
+
+if __name__ == "__main__":
+    main()
