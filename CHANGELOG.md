@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 - v0.1.0 开发中。新增 `SystemPromptOptions` 与 `buildSystemPrompt`，可按工具顺序生成指引、追加项目上下文和本地日期与目录。CodingAgent 的新重载显式启用此行为。原构造方式不变。
+- 新增 `loadModelConfig` 和 `ModelSelection`，支持从可信目录加载自定义 OpenAI-compatible 模型，按请求读取环境变量凭据。该入口限定请求地址并隐藏服务端错误正文。
 
 ## [v0.0.4] - 2026-12-24
 

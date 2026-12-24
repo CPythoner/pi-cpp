@@ -55,7 +55,7 @@ pi::coding_agent
 | v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
-| v0.1.0 | print MVP + Stable Session Wire | [开发中，已接入系统提示词](docs/design/v0.1.0.md) |
+| v0.1.0 | print MVP + Stable Session Wire | [开发中，已接入提示词与模型配置](docs/design/v0.1.0.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -83,6 +83,44 @@ picpp v0.1.0
 ```
 
 [CodingAgent](include/pi/coding-agent/coding_agent.hpp) 接收工作区和 AgentLoopConfig，默认增加只读文本工具。独立使用 [createReadTool](include/pi/coding-agent/tools.hpp) 时链接 `pi::coding-agent`。参见[独立调用与审批示例](tests/consumer/test_coding_agent_sdk.cpp)。写入、编辑和 Bash 分别由宿主显式启用。
+
+### 在 v0.1.0 开发分支选择模型
+
+将 `models.json` 放在由宿主管理的可信目录。这个目录决定把哪个环境变量发往哪个地址，应与待处理的项目分开。示例中的地址和模型 ID 仅为占位值。
+
+```json
+{
+  "providers": {
+    "team": {
+      "api": "openai-completions",
+      "baseUrl": "https://example.invalid/v1",
+      "apiKey": "$TEAM_API_KEY",
+      "models": [
+        {"id": "group/primary", "name": "Primary"},
+        {"id": "group/fast", "contextWindow": 32768, "maxTokens": 2048}
+      ]
+    }
+  }
+}
+```
+
+可在同一目录增加 `settings.json` 指定默认项。
+
+```json
+{"defaultProvider": "team", "defaultModel": "group/primary"}
+```
+
+```cpp
+#include <pi/coding-agent/config.hpp>
+
+pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfig, bool fast) {
+    using namespace pi::coding_agent;
+    if (fast) return loadModelConfig(trustedConfig, ModelSelection{"team", "group/fast"});
+    return loadModelConfig(trustedConfig);
+}
+```
+
+将返回值传给下方的 `runTask`。显式选择优先于默认项。两者都缺失时，目录中必须只有一个模型。密钥字段仅接受 `$NAME` 或 `${NAME}`，每次请求从当前进程环境读取。请勿将密钥写进配置、请求地址或提示词。配置入口仅支持 OpenAI-compatible 的 `openai-completions`，要求 HTTPS，本机回环地址可用 HTTP。模型级地址可覆盖提供方地址，使用同一个提供方凭据，请检查两者。请求不跟随重定向。详细限制见 [P02 配置契约](docs/design/v0.1.0.md#p02-实现契约)。
 
 ### 在 v0.1.0 开发分支构造系统提示词
 
