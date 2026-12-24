@@ -1,0 +1,145 @@
+#include "cli.hpp"
+
+#include <pi/coding-agent/session.hpp>
+#include <pi/coding-agent/system_prompt.hpp>
+#include <pi/coding-agent/tools.hpp>
+
+#include <chrono>
+#include <future>
+#include <iostream>
+#include <random>
+#include <stdexcept>
+
+namespace picpp {
+namespace {
+using namespace pi;
+using namespace pi::coding_agent;
+using Json = nlohmann::json;
+namespace fs = std::filesystem;
+
+std::string sessionId() {
+    std::random_device rng;
+    return std::to_string(rng()) + "-" + std::to_string(rng()) + "-" + std::to_string(rng());
+}
+
+void addTools(const Options& options, const fs::path& root, agent::AgentLoopConfig& cfg) {
+    const bool interactive = terminalInput() || options.approvalInput;
+    cfg.toolExecution = agent::ToolExecutionMode::Sequential;
+    auto file = [interactive, root](const FileChange& change, const ai::CancellationToken& token) {
+        if (!interactive || interrupted() || token.requested()) return false;
+        Json info = {{"tool", change.call.toolName},
+                     {"id", change.call.toolCallId},
+                     {"cwd", root.u8string()},
+                     {"args", change.call.args},
+                     {"creating", change.creating}};
+        return approve(info.dump(-1, ' ', true) + "\n" + change.diff);
+    };
+    auto shell = [interactive](const BashRequest& request, const ai::CancellationToken& token) {
+        if (!interactive || interrupted() || token.requested()) return false;
+        Json info = {{"tool", "bash"},
+                     {"id", request.call.toolCallId},
+                     {"cwd", request.workspace.u8string()},
+                     {"shell", request.shellPath.u8string()},
+                     {"args", request.call.args},
+                     {"timeoutMs", request.timeout.count()}};
+        return approve(info.dump(-1, ' ', true) + "\n" + request.warning);
+    };
+    for (const auto& name : options.tools) {
+        if (name == "read") cfg.tools.push_back(createReadTool(root));
+        if (name == "write") cfg.tools.push_back(createWriteTool(root, file));
+        if (name == "edit") cfg.tools.push_back(createEditTool(root, file));
+        if (name == "bash") {
+            BashOptions bash;
+            bash.shellPath = options.bash;
+            cfg.tools.push_back(createBashTool(root, shell, bash));
+        }
+    }
+}
+
+void emitLine(const Json& value) {
+    std::cout << value.dump() << '\n' << std::flush;
+    if (!std::cout) throw std::runtime_error("cannot write JSON events");
+}
+
+void answer(const ai::AssistantMessage& message) {
+    for (const auto& block : message.content)
+        if (auto* text = std::get_if<ai::TextContent>(&block)) std::cout << text->text << '\n';
+    std::cout.flush();
+    if (!std::cout) throw std::runtime_error("cannot write response");
+}
+} // namespace
+
+int runPrint(const Options& options) {
+    for (const auto& input : options.prompts) {
+        try {
+            (void)Json(input).dump();
+        } catch (const Json::exception&) {
+            throw std::runtime_error("prompt must be UTF-8");
+        }
+    }
+    const auto root = fs::current_path();
+    std::optional<ModelSelection> selection;
+    if (!options.model.empty()) selection = ModelSelection{options.provider, options.model};
+    auto cfg = loadModelConfig(options.config, selection);
+    addTools(options, root, cfg);
+    SystemPromptOptions prompt;
+    prompt.loadProjectInstructions = options.projectInstructions;
+    cfg.systemPrompt = buildSystemPrompt(root, cfg, prompt);
+    cfg.convertToLlm = sessionToLlm;
+
+    std::optional<SessionStore> store;
+    agent::AgentOptions initial;
+    if (!options.session.empty()) {
+        if (fs::exists(options.session))
+            store = SessionStore::open(options.session, root);
+        else
+            store = SessionStore::create(options.session, root, sessionId());
+        initial.initialMessages = store->document().context().messages;
+        store->appendModelChange(cfg.model);
+    }
+    auto saved = initial.initialMessages.size();
+    agent::Agent runtime(std::move(cfg), std::move(initial));
+    bool outputFailed = false;
+    if (options.json) {
+        if (store)
+            emitLine(store->document().header.wire);
+        else
+            emitLine(makeSessionHeader(root, sessionId()).wire);
+        runtime.subscribe([&](const agent::AgentEvent& event) {
+            if (outputFailed) return;
+            try {
+                emitLine(event);
+            } catch (const std::exception&) {
+                outputFailed = true;
+                runtime.abort();
+            }
+        });
+    }
+
+    for (std::size_t i = 0; i < options.prompts.size(); ++i) {
+        if (interrupted()) return interrupted();
+        auto done = runtime.prompt(options.prompts[i]);
+        while (done.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready) {
+            if (interrupted()) {
+                runtime.abort();
+                break;
+            }
+        }
+        done.get();
+        const auto state = runtime.state();
+        if (store) {
+            for (; saved < state.messages.size(); ++saved)
+                store->appendMessage(state.messages[saved]);
+        }
+        if (interrupted()) return interrupted();
+        if (outputFailed) throw std::runtime_error("cannot write JSON events");
+        if (state.messages.empty()) throw std::runtime_error("missing model response");
+        const auto* last = std::get_if<ai::AssistantMessage>(&state.messages.back());
+        if (!last) throw std::runtime_error("expected final assistant response");
+        if (last->stopReason == ai::StopReason::Error || last->stopReason == ai::StopReason::Aborted)
+            throw std::runtime_error(last->errorMessage.value_or("request failed"));
+        if (!options.json && i + 1 == options.prompts.size()) answer(*last);
+    }
+    return 0;
+}
+} // namespace picpp

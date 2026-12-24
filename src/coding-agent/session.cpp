@@ -248,14 +248,20 @@ std::string SessionDocument::dump() const {
 SessionStore::SessionStore(fs::path file, std::string bytes)
     : file_(std::move(file)), bytes_(std::move(bytes)), document_(parseSession(bytes_)) {}
 
-SessionStore SessionStore::create(const fs::path& file, const fs::path& workspace,
-                                  const std::string& id) {
+SessionHeader makeSessionHeader(const fs::path& workspace, const std::string& id) {
     Json header = {{"type", "session"},
                    {"version", 3},
                    {"id", id},
                    {"cwd", root(workspace).u8string()},
                    {"timestamp", now()}};
-    SessionStore store(location(file), header.dump() + "\n");
+    validateHeader(header);
+    return {std::move(header)};
+}
+
+SessionStore SessionStore::create(const fs::path& file, const fs::path& workspace,
+                                  const std::string& id) {
+    auto header = makeSessionHeader(workspace, id);
+    SessionStore store(location(file), header.wire.dump() + "\n");
     detail::writeSessionFile(store.file_, {}, store.bytes_);
     return store;
 }

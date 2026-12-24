@@ -87,7 +87,7 @@ target_include_directories(pi_coding_agent
 )
 target_link_libraries(pi_coding_agent PUBLIC pi::agent)
 
-add_executable(picpp apps/picpp/main.cpp)
+add_executable(picpp apps/picpp/main.cpp apps/picpp/terminal.cpp apps/picpp/print.cpp)
 target_include_directories(picpp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(picpp PRIVATE pi::coding-agent fmt::fmt)
 

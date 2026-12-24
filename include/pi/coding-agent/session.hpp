@@ -49,6 +49,8 @@ struct SessionDocument {
     SessionContext context() const;
 };
 
+// Create an in-memory v3 header without touching the session directory.
+SessionHeader makeSessionHeader(const std::filesystem::path& workspace, const std::string& id);
 SessionDocument parseSession(const std::string& jsonl);
 // Set AgentLoopConfig::convertToLlm when restoring summaries or custom messages.
 std::vector<ai::Message> sessionToLlm(const std::vector<agent::AgentMessage>& messages);

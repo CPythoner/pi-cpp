@@ -62,6 +62,9 @@ TEST_CASE("v3 preserves all entry kinds and restores only the latest leaf after 
 
 TEST_CASE("exclusive create, stale writer detection and prefix-preserving append") {
     Project p;
+    auto temporary = makeSessionHeader(p.root, "memory");
+    CHECK(temporary.wire.at("id") == "memory");
+    CHECK(temporary.wire.at("version") == 3);
     CHECK_THROWS(SessionStore::create(p.file, p.root, "../unsafe"));
     CHECK_FALSE(fs::exists(p.file));
     auto store = SessionStore::create(p.file, p.root, "test-1");

@@ -190,6 +190,17 @@ const Entry& selectModel(const Catalog& entries, const Json& settings,
         if (entries.size() != 1) throw Invalid("Choose a model explicitly");
         return entries.begin()->second;
     }
+    if (selection && selection->provider.empty()) {
+        const Entry* match = nullptr;
+        for (const auto& [key, entry] : entries) {
+            if (selection->model != key.second && selection->model != key.first + "/" + key.second)
+                continue;
+            if (match) throw Invalid("Ambiguous model selection. Specify provider and model");
+            match = &entry;
+        }
+        if (!match) throw Invalid("Unknown model selection");
+        return *match;
+    }
     const auto selected = selection ? Key{selection->provider, selection->model} : Key{provider, model};
     auto it = entries.find(selected);
     if (it == entries.end()) throw Invalid("Unknown model selection");

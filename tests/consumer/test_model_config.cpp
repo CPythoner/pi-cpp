@@ -78,6 +78,21 @@ TEST_CASE("selection is exact; model fields override provider and defaults") {
     CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
 }
 
+TEST_CASE("provider-less exact selections reject ambiguous model names") {
+    Fixture f;
+    f.save();
+    CHECK(loadModelConfig(f.dir, ModelSelection{"", "group/a"}).model.id == "group/a");
+    CHECK(loadModelConfig(f.dir, ModelSelection{"", "fixture/group/a"}).model.id == "group/a");
+    f.write("models.json", Json{{"providers", {{"fixture", f.provider}, {"other", f.provider}}}}.dump());
+    CHECK_THROWS_AS(loadModelConfig(f.dir, ModelSelection{"", "group/a"}), std::invalid_argument);
+    CHECK(loadModelConfig(f.dir, ModelSelection{"", "other/group/a"}).model.provider == "other");
+    f.provider["models"][0]["id"] = "fixture/group/a";
+    Fixture second;
+    f.write("models.json", Json{{"providers", {{"fixture", second.provider}, {"other", f.provider}}}}.dump());
+    CHECK_THROWS_AS(loadModelConfig(f.dir, ModelSelection{"", "fixture/group/a"}), std::invalid_argument);
+    CHECK(loadModelConfig(f.dir, ModelSelection{"other", "fixture/group/a"}).model.provider == "other");
+}
+
 TEST_CASE("invalid model config cannot fall back or disclose file contents") {
     Fixture f;
     SUBCASE("literal") { f.provider["apiKey"] = "synthetic-secret"; }

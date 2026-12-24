@@ -9,6 +9,8 @@
 namespace pi::coding_agent {
 
 struct ModelSelection {
+    // With an empty provider, model must uniquely match an id or provider/id.
+    // With a provider, the entire model string is the literal id.
     std::string provider;
     std::string model;
 };

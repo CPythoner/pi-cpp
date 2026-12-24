@@ -83,12 +83,12 @@ set_tests_properties(picpp_version PROPERTIES
 
 add_test(NAME picpp_help COMMAND $<TARGET_FILE:picpp> --help)
 set_tests_properties(picpp_help PROPERTIES
-    PASS_REGULAR_EXPRESSION "Agent runtime through the pi::agent SDK"
+    PASS_REGULAR_EXPRESSION "--mode text"
 )
 
 add_test(NAME picpp_help_default COMMAND $<TARGET_FILE:picpp>)
 set_tests_properties(picpp_help_default PROPERTIES
-    PASS_REGULAR_EXPRESSION "Print mode is under development"
+    PASS_REGULAR_EXPRESSION "picpp -p"
 )
 set_tests_properties(test_agent_tools test_agent_queue test_agent_lifecycle PROPERTIES TIMEOUT 30)
 
@@ -127,6 +127,13 @@ if(PROJECT_IS_TOP_LEVEL)
             "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_config_http.py"
             --cpp-runner $<TARGET_FILE:config_consumer>)
         set_tests_properties(test_config_http PROPERTIES TIMEOUT 45)
+        if(NOT WIN32)
+            set(test_git_bash /bin/bash)
+        endif()
+        add_test(NAME test_print COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_print.py"
+            --cli $<TARGET_FILE:picpp> --bash "${test_git_bash}")
+        set_tests_properties(test_print PROPERTIES TIMEOUT 90)
     endif()
 endif()
 
