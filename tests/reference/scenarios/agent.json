@@ -1,0 +1,495 @@
+{
+  "schema": 1,
+  "description": "Deterministic agent-loop differential scenarios for pi v0.80.0 and pi-cpp v0.0.3.",
+  "model": {
+    "id": "agent-ref",
+    "name": "Agent Reference",
+    "api": "openai-completions",
+    "provider": "openai",
+    "baseUrl": "http://127.0.0.1:1",
+    "reasoning": false,
+    "input": [
+      "text"
+    ],
+    "cost": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0
+    },
+    "contextWindow": 128000,
+    "maxTokens": 4096
+  },
+  "scenarios": {
+    "plain-stop": {
+      "prompt": "hello",
+      "responses": [
+        {
+          "text": "hi there"
+        }
+      ]
+    },
+    "tool-loop": {
+      "prompt": "run echo",
+      "tools": [
+        {
+          "name": "echo",
+          "label": "Echo",
+          "description": "Echo a value",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "echoed"
+              }
+            ],
+            "details": {}
+          }
+        }
+      ],
+      "responses": [
+        {
+          "toolCalls": [
+            {
+              "id": "call-1",
+              "name": "echo",
+              "arguments": {
+                "value": "x"
+              }
+            }
+          ]
+        },
+        {
+          "text": "done"
+        }
+      ]
+    },
+    "parallel-tools": {
+      "prompt": "run two",
+      "unorderedEventTypes": [
+        "tool_execution_end"
+      ],
+      "tools": [
+        {
+          "name": "echo",
+          "label": "Echo",
+          "description": "Echo a value",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string"
+              }
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "one"
+              }
+            ],
+            "details": {}
+          }
+        }
+      ],
+      "responses": [
+        {
+          "toolCalls": [
+            {
+              "id": "call-1",
+              "name": "echo",
+              "arguments": {
+                "value": "1"
+              }
+            },
+            {
+              "id": "call-2",
+              "name": "echo",
+              "arguments": {
+                "value": "2"
+              }
+            }
+          ]
+        },
+        {
+          "text": "done"
+        }
+      ]
+    },
+    "steering": {
+      "prompt": "hello",
+      "steering": [
+        "steer now"
+      ],
+      "responses": [
+        {
+          "text": "one"
+        },
+        {
+          "text": "two"
+        }
+      ]
+    },
+    "followup": {
+      "prompt": "hello",
+      "followUps": [
+        "follow up"
+      ],
+      "responses": [
+        {
+          "text": "one"
+        },
+        {
+          "text": "two"
+        }
+      ]
+    },
+    "queue-mode-all": {
+      "prompt": "hello",
+      "steering": [
+        "first",
+        "second"
+      ],
+      "queueMode": "all",
+      "responses": [
+        {
+          "text": "one"
+        }
+      ]
+    },
+    "abort-stream": {
+      "prompt": "hello",
+      "abortAfterAssistantStart": true,
+      "responses": [
+        {
+          "waitForAbort": true
+        }
+      ]
+    },
+    "tool-error": {
+      "prompt": "run boom",
+      "tools": [
+        {
+          "name": "boom",
+          "label": "Boom",
+          "description": "Always fails",
+          "parameters": {
+            "type": "object"
+          },
+          "throw": "tool exploded"
+        }
+      ],
+      "responses": [
+        {
+          "toolCalls": [
+            {
+              "id": "call-1",
+              "name": "boom",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "text": "done"
+        }
+      ]
+    },
+    "tool-terminate": {
+      "prompt": "run stop",
+      "tools": [
+        {
+          "name": "stop",
+          "label": "Stop",
+          "description": "Stops the loop",
+          "parameters": {
+            "type": "object"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "stopped"
+              }
+            ],
+            "details": {},
+            "terminate": true
+          }
+        }
+      ],
+      "responses": [
+        {
+          "toolCalls": [
+            {
+              "id": "call-1",
+              "name": "stop",
+              "arguments": {}
+            },
+            {
+              "id": "call-2",
+              "name": "stop",
+              "arguments": {}
+            }
+          ]
+        }
+      ],
+      "unorderedEventTypes": [
+        "tool_execution_end"
+      ]
+    },
+    "repair-orphans": {
+      "prompt": "next",
+      "tools": [
+        {
+          "name": "echo",
+          "label": "Echo",
+          "description": "Echo a value",
+          "parameters": {
+            "type": "object"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "unused"
+              }
+            ],
+            "details": {}
+          }
+        }
+      ],
+      "initialMessages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "earlier"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "toolCall",
+              "id": "orphan-1",
+              "name": "echo",
+              "arguments": {}
+            }
+          ],
+          "stopReason": "toolUse"
+        }
+      ],
+      "responses": [
+        {
+          "text": "done"
+        }
+      ]
+    },
+    "continue-steering": {
+      "continue": true,
+      "steering": [
+        "continue please"
+      ],
+      "initialMessages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "earlier"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "type": "text",
+              "text": "earlier answer"
+            }
+          ]
+        }
+      ],
+      "responses": [
+        {
+          "text": "continued"
+        }
+      ]
+    },
+    "block-tool": {
+      "prompt": "run blocked",
+      "blockTools": {
+        "echo": "blocked by policy"
+      },
+      "tools": [
+        {
+          "name": "echo",
+          "label": "Echo",
+          "description": "Echo a value",
+          "parameters": {
+            "type": "object"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "should not run"
+              }
+            ],
+            "details": {}
+          }
+        }
+      ],
+      "responses": [
+        {
+          "toolCalls": [
+            {
+              "id": "call-1",
+              "name": "echo",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "text": "done"
+        }
+      ]
+    },
+    "after-tool-override": {
+      "prompt": "run override",
+      "afterToolCall": {
+        "tool": "echo",
+        "contentText": "overridden",
+        "isError": true,
+        "terminate": true
+      },
+      "tools": [
+        {
+          "name": "echo",
+          "label": "Echo",
+          "description": "Echo a value",
+          "parameters": {
+            "type": "object"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "original"
+              }
+            ],
+            "details": {}
+          }
+        }
+      ],
+      "responses": [
+        {
+          "toolCalls": [
+            {
+              "id": "call-1",
+              "name": "echo",
+              "arguments": {}
+            }
+          ]
+        }
+      ]
+    },
+    "tool-update": {
+      "prompt": "run progress",
+      "tools": [
+        {
+          "name": "progress",
+          "label": "Progress",
+          "description": "Reports progress",
+          "parameters": {
+            "type": "object"
+          },
+          "updates": [
+            "half",
+            "all"
+          ],
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "all"
+              }
+            ],
+            "details": {}
+          }
+        }
+      ],
+      "responses": [
+        {
+          "toolCalls": [
+            {
+              "id": "call-1",
+              "name": "progress",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "text": "done"
+        }
+      ]
+    },
+    "validation-failure": {
+      "prompt": "run invalid",
+      "tools": [
+        {
+          "name": "echo",
+          "label": "Echo",
+          "description": "Echo a value",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value"
+            ]
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "unused"
+              }
+            ],
+            "details": {}
+          }
+        }
+      ],
+      "responses": [
+        {
+          "toolCalls": [
+            {
+              "id": "call-1",
+              "name": "echo",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "text": "done"
+        }
+      ]
+    }
+  }
+}

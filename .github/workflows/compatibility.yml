@@ -62,3 +62,25 @@ jobs:
           name: pi-v0.80.0-differential-traces
           path: build/reference-traces
           if-no-files-found: warn
+
+      - name: Build pi-cpp agent reference runner
+        run: cmake --build --preset release --target pi_agent_reference_trace --parallel
+
+      - name: Test Agent trace ordering rules
+        run: python3 tests/reference/test_agent_differential.py
+
+      - name: Run agent differential traces
+        run: >-
+          python3 tests/reference/run_agent_differential.py
+          --pi-root .reference/pi
+          --cpp-runner build/release/tests/pi_agent_reference_trace
+          --output-dir build/agent-reference-traces
+          --fixture-dir tests/fixtures/pi-v0.80.0/agent-traces
+
+      - name: Upload agent differential traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-v0.80.0-agent-differential-traces
+          path: build/agent-reference-traces
+          if-no-files-found: warn
