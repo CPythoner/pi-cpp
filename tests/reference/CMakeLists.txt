@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Build the independent consumers with one copy of the SDK and dependencies.
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../.." pi EXCLUDE_FROM_ALL)
-foreach(tool IN ITEMS read mutation bash prompt config)
+foreach(tool IN ITEMS read mutation bash prompt config session)
     if(tool STREQUAL "mutation")
         set(source_dir mutations)
     else()

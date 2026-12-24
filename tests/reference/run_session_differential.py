@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Compare JSONL records, selected settings and LLM context with the pinned pi."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+from run_agent_differential import verify_reference_checkout
+
+
+def cases(fixture):
+    lines = fixture.read_text(encoding="utf-8").splitlines()
+    for i in range(1, len(lines) + 1):
+        yield f"prefix-{i}", "\n".join(lines[:i]) + "\n"
+    yield "crlf", "\r\n".join(lines)
+    yield "damaged", lines[0] + "\n{bad\n\n" + "\n".join(lines[1:]) + "\n{"
+    base = json.loads(lines[1])
+    for name, fields in [
+        ("custom", dict(type="custom_message", customType="note", display=False,
+                        content=[dict(type="text", text="中文")])),
+        ("empty-summary", dict(type="branch_summary", fromId="prev", summary="")),
+        ("bash", dict(type="message", message=dict(role="bashExecution", command="example", output="ok",
+                                                  exitCode=1, timestamp=1, truncated=True, fullOutputPath="/output"))),
+        ("excluded", dict(type="message", message=dict(role="bashExecution", command="ignored", output="",
+                                                      exitCode=None, timestamp=1, excludeFromContext=True))),
+    ]:
+        row = dict(id=base["id"], parentId=None, timestamp=base["timestamp"], **fields)
+        yield name, lines[0] + "\n" + json.dumps(row)
+    again = dict(json.loads(lines[8]), id="next", parentId="0000000b", firstKeptEntryId="0000000b")
+    yield "recompact", "\n".join(lines + [json.dumps(again)])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pi-root", type=Path, required=True)
+    parser.add_argument("--cpp-runner", type=Path, required=True)
+    args = parser.parse_args()
+    root = args.pi_root.resolve()
+    verify_reference_checkout(root)
+    subprocess.run(["git", "diff", "--exit-code", "--quiet", "HEAD"], cwd=root, check=True)
+    here = Path(__file__).resolve().parent
+    fixture = here.parent / "fixtures/pi-v0.80.0/session/all.jsonl"
+    cpp = args.cpp_runner.resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        cwd = Path(tmp).resolve()
+        files = []
+        for name, text in cases(fixture):
+            path = cwd / (name + ".jsonl")
+            path.write_bytes(text.encode())
+            files.append(str(path))
+        subprocess.run([cpp, "write"], cwd=cwd, check=True, timeout=10)
+        files.append(str(cwd / "cpp.jsonl"))
+
+        def run(command, inputs):
+            result = subprocess.run(command, input=json.dumps(inputs).encode(), cwd=cwd,
+                                    stdout=subprocess.PIPE, timeout=60, check=True)
+            return [json.loads(line) for line in result.stdout.splitlines()]
+
+        ts = [root / "node_modules/.bin/tsx", "--tsconfig", root / "tsconfig.json",
+              here / "session/runner.mts", root]
+        cpp_prefix = Path(files[-1]).read_bytes()
+        expected = run([*ts, "exchange"], files)
+        if len(expected) != len(files) + 1:
+            raise RuntimeError("missing pi sessions")
+        if (not Path(files[-1]).read_bytes().startswith(cpp_prefix) or
+                expected[-2]["rows"][-1].get("name") != "appended by pi"):
+            raise RuntimeError("pi failed to append to C++ session")
+        files.append(expected[-1]["file"])
+        actual = run([cpp], files)
+        if len(actual) != len(files):
+            raise RuntimeError("missing C++ sessions")
+
+        pi_path = Path(files[-1])
+        pi_prefix = pi_path.read_bytes()
+        subprocess.run([cpp, "append", pi_path], cwd=cwd, check=True, timeout=10)
+        updated = run(ts, [str(pi_path)])
+        if (not pi_path.read_bytes().startswith(pi_prefix) or len(updated) != 1 or
+                updated[0]["llm"][-1]["content"] != "next"):
+            raise RuntimeError("C++ failed to append to pi session")
+        actual.extend(run([cpp], [str(pi_path)]))
+        expected.extend(updated)
+        files.append(str(pi_path))
+        if len(actual) != len(files):
+            raise RuntimeError("missing C++ session after append")
+        for path, pi, result in zip(files, expected, actual):
+            if pi.pop("file") != path:
+                raise RuntimeError("wrong session file")
+            result["rows"] = [json.loads(line) for line in result.pop("jsonl").splitlines()]
+            if Path(path).stem == "damaged":
+                pi = {"rows": pi["rows"]}  # C++ only permits inspection of damaged logs.
+            # The SDK's typed UserMessage projects only role/content/timestamp.
+            # Compare the fixture's extension field in rows, not provider input.
+            for msg in pi.get("llm", []):
+                if msg.get("role") == "user" and msg.get("extra") == "保留":
+                    del msg["extra"]
+            if result != pi:
+                raise RuntimeError(f"{Path(path).name}: C++ {result!r} != pi {pi!r}")
+        print(f"PASS session: {len(files)} wire cases, {len(files) - 1} contexts")
+
+
+if __name__ == "__main__":
+    main()
