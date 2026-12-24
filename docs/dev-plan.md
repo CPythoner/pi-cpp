@@ -13,10 +13,10 @@
 
 ## 0. 当前执行顺序（2026-12-24）
 
-**唯一开发目标为 `v0.0.4` 编程工具，W01 的三项文件工具与 W02 同路径修改队列已通过本地三平台测试。下一项是 W03 Shell 审批与进程生命周期。** 最新发布为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
+**唯一开发目标为 `v0.0.4` 编程工具，W01–W03 和 W04 的 SDK 审批回放已在本地三平台通过。下一项是 W04 托管 CI 和版本验收。** 最新发布为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
 
 1. R02 和 A08 已关闭。三平台与上游差分通过，主干和附注标签核验见[发布记录](closeout/v0.0.3.md)。
-2. 按 [v0.0.4 设计](design/v0.0.4.md)推进 W01–W04。W03 先核对上游 bash.ts 并评估 reproc++、POSIX 进程组和 Windows Job Object，再写拒绝、取消、超时、输出截断和子孙清理测试。W04 验证跨端审批与完整工具链。
+2. 按 [v0.0.4 设计](design/v0.0.4.md)和[候选验收记录](closeout/v0.0.4.md)完成 W04。核对同一候选提交的三平台 CI 与 Compatibility，再按第 9 节完成发布核验。
 3. 保留原工作树中的跨版本预览。v0.1.0 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
@@ -220,10 +220,10 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 |---|---|---| --- |
 | ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate | Partial · build-tree 消费已测，未冻结 |
 | agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 计划完成主干 | Partial · 独立 Agent consumer 已通过，未冻结 |
-| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · CodingAgent 与 read、write、edit 工厂已独立消费，缺 bash |
+| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · CodingAgent 与四个工厂已通过独立 C++ consumer 验证，未冻结 |
 | Message / Event wire | Compatible | v0.0.2 起 differential gate | Partial · 仅对通过差分的三条 L1、十五条 Agent 轨迹承诺对应字段 |
 | Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
-| read/write/edit/bash | Compatible | v0.0.4 | Partial · read 107 组与写入编辑 42 组对照通过，详见[验证范围](design/v0.0.4.md#写入与编辑对照)。bash 仅有 POSIX 预览 |
+| read/write/edit/bash | Compatible | v0.0.4 | Partial · 读取 107 组、写入编辑 42 组、Bash 15 组对照通过。[验证范围](closeout/v0.0.4.md)限文本、精确替换和选定命令输出 |
 | Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · 自有 JSONL v1，无树和压缩 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
@@ -246,7 +246,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W02 本地通过，下一步 W03 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · 三平台本地通过，W04 托管 CI 与发布待验 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
@@ -368,23 +368,21 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.0.4 — coding-agent 工具四件套
 
-关联任务　[W01–W04 设计](design/v0.0.4.md)。参见[读取记录](design/v0.0.4.md#读取验收记录)与[写入编辑记录](design/v0.0.4.md#w02-验收记录)。
+关联任务　[W01–W04 设计](design/v0.0.4.md)与[候选验收记录](closeout/v0.0.4.md)。本版验收范围为公开 SDK。独立桌面和终端预览保留在原工作树。
 
-本机 POSIX 预览已接入 read、write、edit、bash、find 和 grep，复用桌面和终端的审批与结果处理。见预览工作树中的 `docs/design/workspace-preview.md`。版本清单仍按完整跨平台要求验收。
+**目标**　在 Agent SDK 上提供可审批的项目读取、修改和命令验证能力。
 
-**目标：** 在 agent SDK 上建立 coding domain SDK，真正能修改项目。
-
-- [x] **W01** `<pi/coding-agent/coding_agent.hpp>` 公开入口与 Agent 读取调用，保留宿主审批。
-- [ ] **W01 部分** `<pi/coding-agent/tools.hpp>` 已提供 createReadTool、createWriteTool、createEditTool，待补 bash 工厂。
-- [x] **W01 文本子集** read 范围、行号、完整行截断、二进制拒绝。Windows 链接专项仍待 W04。
+- [x] **W01** `<pi/coding-agent/coding_agent.hpp>` 提供 CodingAgent，默认只添加 read。
+- [x] **W01** `<pi/coding-agent/tools.hpp>` 提供 createReadTool、createWriteTool、createEditTool 和 createBashTool。
+- [x] **W01 文本子集** read 范围、行号、完整行截断、二进制拒绝。
 - [x] **W01 文本子集** write 创建父目录、新建与整文件替换，须显式注册和逐次审批。
 - [x] **W01 精确编辑** edit 唯一匹配、原文多区块替换、行尾与 BOM、失败上下文和显示差异。
-- [ ] **W03 下一项** bash 审批、reproc++ 评估、timeout/cancel、POSIX process group、Windows Job Object。
-- [x] **W02 本地通过** 同路径队列、并发双写、审批后版本变化和拒绝时零写入。Windows 重解析点与元数据专项待 W04。
-- [ ] **部分** edit 已验证 beforeToolCall / afterToolCall，待覆盖 Shell 和 W04 跨端回放。
-- [ ] **部分** edit 参数校验失败返回原调用 ID 的错误 ToolResult，待覆盖其余工具。
-
-**验收：** 纯 C++ consumer 只链接 `pi::coding-agent` 完成 `read → edit → bash verify`。
+- [x] **W02** 同路径队列、并发双写、审批后版本变化和拒绝时零写入。见[文件发布边界](design/v0.0.4.md#文件发布边界)。
+- [x] **W03** 已评估 reproc++。验证 Bash 逐次审批、超时、取消、输出截断、POSIX 进程组和 Windows Job Object 清理。
+- [x] **W04** 四工具通过脚本模型验证 beforeToolCall 和 afterToolCall。缺少必填参数时保留原调用 ID，返回错误 ToolResult。
+- [x] **W04** 三平台回放同一 write 调用的拒绝、取消、过期、批准和再次拒绝。Windows 实机另验目录联接、只读属性和审批期间属性变化。
+- [x] **W04** [独立 C++ consumer](../tests/reference/bash/main.cpp) 只链接 `pi::coding-agent`，完成 write → read → edit → bash verify。
+- [ ] **W04 待验** 同一候选提交的托管三平台 CI 与 Compatibility。完成后再核对合并、版本说明和标签。
 
 ---
 
