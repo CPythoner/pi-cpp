@@ -36,15 +36,22 @@ std::string text(const agent::AgentToolResult& result) {
 TEST_CASE("public coding agent runs read and honors the host decision") {
     Workspace w;
     w.put("sample", "a\nb\nc");
-    bool deny = false;
+    bool deny = false, invalid = false;
+    int before = 0, after = 0;
     SUBCASE("authorized") {}
+    SUBCASE("missing path") { invalid = true; }
     SUBCASE("blocked") { deny = true; }
     agent::AgentLoopConfig cfg;
     cfg.model.api = "openai-completions";
     cfg.model.provider = "consumer";
     cfg.model.id = "scripted";
     cfg.beforeToolCall = [&](const agent::BeforeToolCallContext&, const ai::CancellationToken&) {
+        ++before;
         return agent::BeforeToolCallDecision{deny, "declined"};
+    };
+    cfg.afterToolCall = [&](const auto&, const auto&) {
+        ++after;
+        return std::optional<agent::AfterToolCallOverride>{};
     };
     int turn = 0;
     cfg.streamFn = [&](const ai::Model&, const ai::Context&, const ai::StreamOptions&) {
@@ -56,6 +63,7 @@ TEST_CASE("public coding agent runs read and honors the host decision") {
             call.id = "read-1";
             call.name = "read";
             call.arguments = {{"path","sample"},{"offset",2}};
+            if (invalid) call.arguments.erase("path");
             msg.content = {call};
             msg.stopReason = ai::StopReason::ToolUse;
         } else {
@@ -71,10 +79,12 @@ TEST_CASE("public coding agent runs read and honors the host decision") {
     REQUIRE(state.messages.size() == 4);
     const auto& result = std::get<ai::ToolResultMessage>(state.messages.at(2));
     CHECK(result.toolCallId == "read-1");
-    CHECK(result.isError == deny);
+    CHECK(result.isError == (deny || invalid));
+    CHECK(before == (invalid ? 0 : 1));
+    CHECK(after == (deny || invalid ? 0 : 1));
     const auto& value = std::get<ai::TextContent>(result.content.at(0)).text;
     if (deny) CHECK(value.find("declined") != std::string::npos);
-    else CHECK(value == "b\nc");
+    else if (!invalid) CHECK(value == "b\nc");
 }
 
 TEST_CASE("read matches pi text ranges and truncation") {

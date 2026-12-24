@@ -271,10 +271,11 @@ TEST_CASE("a replaced directory, changed permissions and redirected file invalid
 }
 #endif
 
-TEST_CASE("agent validates before host hooks and returns the original call id") {
+void checkAgentMutation(const std::string& tool) {
     Fixture f;
     f.put("f", "old");
     int approvals = 0, before = 0, after = 0, turn = 0;
+    const auto callId = tool + "-id";
     bool invalid = false, blocked = false, denied = false;
     SUBCASE("allowed") {}
     SUBCASE("invalid arguments") { invalid = true; }
@@ -285,11 +286,12 @@ TEST_CASE("agent validates before host hooks and returns the original call id") 
     cfg.model.provider = "consumer";
     cfg.model.id = "scripted";
     std::string approvedId;
-    cfg.tools = {createEditTool(f.root, [&](const FileChange& change, const auto&) {
+    auto approve = [&](const FileChange& change, const auto&) {
         ++approvals;
         approvedId = change.call.toolCallId;
         return !denied;
-    })};
+    };
+    cfg.tools = {tool == "edit" ? createEditTool(f.root, approve) : createWriteTool(f.root, approve)};
     cfg.beforeToolCall = [&](const auto&, const auto&) {
         ++before;
         return agent::BeforeToolCallDecision{blocked, "blocked"};
@@ -304,10 +306,10 @@ TEST_CASE("agent validates before host hooks and returns the original call id") 
         stream.push(ai::EvStart{msg});
         if (++turn == 1) {
             ai::ToolCall call;
-            call.id = "edit-id";
-            call.name = "edit";
-            call.arguments = editArgs("f", "old", "new");
-            if (invalid) call.arguments.erase("newText");
+            call.id = callId;
+            call.name = tool;
+            call.arguments = tool == "edit" ? editArgs("f", "old", "new") : writeArgs("f", "new");
+            if (invalid) call.arguments.erase(tool == "edit" ? "newText" : "content");
             msg.content = {call};
             msg.stopReason = ai::StopReason::ToolUse;
         } else {
@@ -318,17 +320,22 @@ TEST_CASE("agent validates before host hooks and returns the original call id") 
         return stream;
     };
     CodingAgent app(f.root, cfg);
-    app.agent().prompt("edit").get();
+    app.agent().prompt(tool).get();
     const auto state = app.agent().state();
     REQUIRE(state.messages.size() == 4);
     const auto& result = std::get<ai::ToolResultMessage>(state.messages.at(2));
-    CHECK(result.toolCallId == "edit-id");
+    CHECK(result.toolCallId == callId);
     const bool failed = invalid || blocked || denied;
     CHECK(result.isError == failed);
     CHECK(before == (invalid ? 0 : 1));
     CHECK(approvals == ((invalid || blocked) ? 0 : 1));
-    if (approvals) CHECK(approvedId == "edit-id");
+    if (approvals) CHECK(approvedId == callId);
     CHECK(after == approvals);
     CHECK(f.get("f") == (failed ? "old" : "new"));
+}
+
+TEST_CASE("agent validates before host hooks and returns the original call id") {
+    SUBCASE("edit") { checkAgentMutation("edit"); }
+    SUBCASE("write") { checkAgentMutation("write"); }
 }
 } // namespace
