@@ -54,7 +54,7 @@ pi::coding_agent
 | v0.0.1 | 骨架 + 核心类型 + 三层 SDK 边界 | ✅ Final closeout 完成 |
 | v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
-| v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [本地验收通过，托管 CI 待验](docs/closeout/v0.0.4.md) |
+| v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [本地验收记录](docs/closeout/v0.0.4.md) |
 | v0.1.0 | print MVP + Stable Session Wire | 待开始 |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
@@ -67,7 +67,9 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-构建成功后：
+[本地验收步骤](docs/design/v0.0.4.md#本地验收入口)说明如何在三平台复跑 CTest，并用 `tests/reference/check_local.sh "$PI_ROOT"` 对照固定上游。
+
+构建完成后可检查命令行版本和帮助。
 
 ```bash
 ./build/release/picpp --version

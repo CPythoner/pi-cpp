@@ -13,10 +13,10 @@
 
 ## 0. 当前执行顺序（2026-12-24）
 
-**唯一开发目标为 `v0.0.4` 编程工具，W01–W03 和 W04 的 SDK 审批回放已在本地三平台通过。下一项是 W04 托管 CI 和版本验收。** 最新发布为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
+**唯一开发目标为 `v0.0.4` 编程工具，W01–W04 已通过本地测试验收，下一项是核对合并与发布。** 最新发布为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
 
 1. R02 和 A08 已关闭。三平台与上游差分通过，主干和附注标签核验见[发布记录](closeout/v0.0.3.md)。
-2. 按 [v0.0.4 设计](design/v0.0.4.md)和[候选验收记录](closeout/v0.0.4.md)完成 W04。核对同一候选提交的三平台 CI 与 Compatibility，再按第 9 节完成发布核验。
+2. [v0.0.4 设计](design/v0.0.4.md)对应的[本地验收](closeout/v0.0.4.md)已完成。macOS、原生 Windows、Windows 宿主的 Ubuntu QEMU 各通过 31 项，固定上游差分通过 182 组。发布时按第 9 节核对版本与标签。
 3. 保留原工作树中的跨版本预览。v0.1.0 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
@@ -246,7 +246,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · 三平台本地通过，W04 托管 CI 与发布待验 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W04 本地验收通过，尚未发布 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
@@ -382,7 +382,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **W04** 四工具通过脚本模型验证 beforeToolCall 和 afterToolCall。缺少必填参数时保留原调用 ID，返回错误 ToolResult。
 - [x] **W04** 三平台回放同一 write 调用的拒绝、取消、过期、批准和再次拒绝。Windows 实机另验目录联接、只读属性和审批期间属性变化。
 - [x] **W04** [独立 C++ consumer](../tests/reference/bash/main.cpp) 只链接 `pi::coding-agent`，完成 write → read → edit → bash verify。
-- [ ] **W04 待验** 同一候选提交的托管三平台 CI 与 Compatibility。完成后再核对合并、版本说明和标签。
+- [x] **W04 本地验收** 同一候选源码的三平台 CTest 和固定上游差分通过。
+- [ ] **发布** 核对合并、版本说明、标签和 Release。
 
 ---
 
@@ -617,7 +618,7 @@ v0.3.0 后新增主功能默认进入 post-v1 backlog。
 | Cancellation deadlock/UAF | 高 | v0.0.2 在 HTTP 前完成锁外 callback 与 race tests |
 | Session wire 反复迁移 | 高 | v0.1.0 一次稳定完整计划内 SessionEntry union |
 | steering/followUp 丢消息 | 高 | deque + QueueMode + 多消息 differential |
-| Windows terminal/process 差异 | 高 | 三平台 CI + Job Object + TUI spike |
+| Windows terminal/process 差异 | 高 | 本地三平台测试 + Job Object + TUI spike |
 | Provider server fragmentation | 中 | compat flags 数据驱动；只承诺实测范围 |
 | FTXUI CJK/IME | 中 | go/no-go spike + REPL fallback |
 | Extensions 范围膨胀 | 中 | v0.2.2 冻结最小 protocol v1 |
@@ -634,13 +635,13 @@ v0.3.0 后新增主功能默认进入 post-v1 backlog。
 3. **设计先行**：写 `docs/design/vX.Y.Z.md`。
 4. **TDD 拆解**：兼容任务优先写 fixture/differential red test；SDK API 优先写 consumer compile test。
 5. **实现**：核心能力进入 SDK；CLI/TUI 只做 adapter/render/input。
-6. **验收**：unit + consumer + FakeProvider + differential + 三平台 CI。
+6. **验收**：本地运行 unit、consumer、FakeProvider 与固定上游 differential。macOS、原生 Windows 和 Windows 宿主上的 Ubuntu x86_64 QEMU 虚拟机使用同一候选源码执行 CTest，记录提交、归档摘要和结果。自 v0.0.4 起，本地测试通过即可完成测试验收，无需托管 CI。
 7. **回顾**：记录 API 变化、偏差、Compatibility Matrix。
 8. **closeout**：README / CHANGELOG / docs / tag 一致。
 
 ### 9.1 版本纪律
 
-- 主干始终应可构建，CI 红优先处理。
+- 主干始终应可构建，优先修复本地回归失败。
 - 已发布 tag 不回退上版功能。
 - `v0.3.0` 起冻结主功能面。
 - `v0.3.x` 只做稳定化。

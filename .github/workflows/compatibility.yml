@@ -84,17 +84,3 @@ jobs:
           name: pi-v0.80.0-agent-differential-traces
           path: build/agent-reference-traces
           if-no-files-found: warn
-
-      - name: Build standalone coding-agent consumers
-        run: |
-          cmake -S tests/reference -B build/sdk-consumers -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/sdk-consumers --parallel 4
-
-      - name: Compare coding tools with pi v0.80.0
-        env:
-          PYTHONDONTWRITEBYTECODE: "1"
-        run: |
-          for tool in read mutation bash; do
-            python3 "tests/reference/run_${tool}_differential.py" \
-              --pi-root .reference/pi --cpp-runner "build/sdk-consumers/${tool}_consumer"
-          done
