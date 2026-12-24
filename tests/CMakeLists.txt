@@ -95,3 +95,14 @@ set_tests_properties(test_agent_tools test_agent_queue test_agent_lifecycle PROP
 picpp_add_sdk_consumer_test(test_file_mutations
     "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_file_mutations.cpp" pi::coding-agent)
 set_tests_properties(test_file_mutations PROPERTIES TIMEOUT 30)
+
+picpp_add_sdk_consumer_test(test_bash_tool
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_bash_tool.cpp" pi::coding-agent)
+set_tests_properties(test_bash_tool PROPERTIES TIMEOUT 45 ENVIRONMENT "PI_TEST_PRIVATE_VALUE=not-for-child")
+if(WIN32)
+    find_package(Git REQUIRED)
+    get_filename_component(git_bin "${GIT_EXECUTABLE}" DIRECTORY)
+    find_program(test_git_bash bash.exe HINTS "${git_bin}/../usr/bin" "${git_bin}/../bin"
+        NO_DEFAULT_PATH REQUIRED)
+    target_compile_definitions(test_bash_tool PRIVATE PI_TEST_BASH="${test_git_bash}")
+endif()

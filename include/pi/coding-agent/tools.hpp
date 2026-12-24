@@ -2,6 +2,7 @@
 
 #include <pi/agent/tool.hpp>
 
+#include <chrono>
 #include <filesystem>
 #include <memory>
 #include <functional>
@@ -34,5 +35,26 @@ std::shared_ptr<agent::AgentTool> createWriteTool(const std::filesystem::path& w
                                                   ApproveFileChange approve);
 std::shared_ptr<agent::AgentTool> createEditTool(const std::filesystem::path& workspace,
                                                  ApproveFileChange approve);
+
+struct BashOptions {
+    // Use /bin/bash or Git for Windows by default. A custom path must be absolute.
+    std::filesystem::path shellPath;
+    std::chrono::milliseconds maxTimeout{10000};
+};
+
+struct BashRequest {
+    agent::AgentToolCallContext call;
+    std::filesystem::path workspace;
+    std::filesystem::path shellPath;
+    std::chrono::milliseconds timeout;
+    std::string warning;
+};
+
+// Show the complete command, location and warning. Approve one invocation
+// only. Return false on dismissal. This is not a filesystem sandbox.
+using ApproveBash = std::function<bool(const BashRequest&, const ai::CancellationToken&)>;
+
+std::shared_ptr<agent::AgentTool> createBashTool(const std::filesystem::path& workspace,
+                                                 ApproveBash approve, BashOptions options = {});
 
 } // namespace pi::coding_agent
