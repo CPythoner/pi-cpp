@@ -13,7 +13,7 @@
 
 ## 0. 当前执行顺序（2026-12-24）
 
-**唯一开发目标为 `v0.0.4` 编程工具，W01–W04 已通过本地测试验收，下一项是核对合并与发布。** 最新发布为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
+**唯一开发目标为 `v0.0.4` 编程工具，W01–W04 已通过本地测试验收，下一项是核对合并与发布。** 上一版为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
 
 1. R02 和 A08 已关闭。三平台与上游差分通过，主干和附注标签核验见[发布记录](closeout/v0.0.3.md)。
 2. [v0.0.4 设计](design/v0.0.4.md)对应的[本地验收](closeout/v0.0.4.md)已完成。macOS、原生 Windows、Windows 宿主的 Ubuntu QEMU 各通过 31 项，固定上游差分通过 182 组。发布时按第 9 节核对版本与标签。
@@ -246,7 +246,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W04 本地验收通过，尚未发布 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W04 本地验收通过 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
@@ -368,7 +368,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.0.4 — coding-agent 工具四件套
 
-关联任务　[W01–W04 设计](design/v0.0.4.md)与[候选验收记录](closeout/v0.0.4.md)。本版验收范围为公开 SDK。独立桌面和终端预览保留在原工作树。
+关联任务　[W01–W04 设计](design/v0.0.4.md)与[验收记录](closeout/v0.0.4.md)。本版验收范围为公开 SDK。独立桌面和终端预览保留在原工作树。
 
 **目标**　在 Agent SDK 上提供可审批的项目读取、修改和命令验证能力。
 
