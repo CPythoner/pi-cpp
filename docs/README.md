@@ -45,6 +45,7 @@
 - [v0.0.2](design/v0.0.2.md)
 - [v0.0.3](design/v0.0.3.md)
 - [v0.0.4](design/v0.0.4.md)
+- [v0.1.0](design/v0.1.0.md)
 
 设计文档可以引用 `architecture/` 和 `engineering/`，但不应复制整篇长期知识。
 
@@ -55,7 +56,7 @@
 - [v0.0.1 Final Closeout](closeout/v0.0.1.md)
 - [v0.0.2 Final Closeout](closeout/v0.0.2.md)
 - [v0.0.3 发布记录](closeout/v0.0.3.md)
-- [v0.0.4 验收记录](closeout/v0.0.4.md)
+- [v0.0.4 发布记录](closeout/v0.0.4.md)
 
 ## 3. v0.0.2 沉淀出的知识地图
 

@@ -13,11 +13,11 @@
 
 ## 0. 当前执行顺序（2026-12-24）
 
-**唯一开发目标为 `v0.0.4` 编程工具，W01–W04 已通过本地测试验收，下一项是核对合并与发布。** 上一版为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
+**唯一开发目标为 `v0.1.0` print MVP 与会话格式。** 最新发布为 [v0.0.4](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4)。
 
-1. R02 和 A08 已关闭。三平台与上游差分通过，主干和附注标签核验见[发布记录](closeout/v0.0.3.md)。
-2. [v0.0.4 设计](design/v0.0.4.md)对应的[本地验收](closeout/v0.0.4.md)已完成。macOS、原生 Windows、Windows 宿主的 Ubuntu QEMU 各通过 31 项，固定上游差分通过 182 组。发布时按第 9 节核对版本与标签。
-3. 保留原工作树中的跨版本预览。v0.1.0 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
+1. W01–W04 已关闭，三平台各通过 31 项，固定上游差分通过 182 组。标签与发布页核对见[发布记录](closeout/v0.0.4.md)。
+2. 按 [v0.1.0 设计](design/v0.1.0.md)从 P01 系统提示词开始，再推进配置、会话、print 与 SDK 安装验证。
+3. 保留原工作树中的跨版本预览。v0.1.1 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
 勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
@@ -224,7 +224,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | Message / Event wire | Compatible | v0.0.2 起 differential gate | Partial · 仅对通过差分的三条 L1、十五条 Agent 轨迹承诺对应字段 |
 | Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
 | read/write/edit/bash | Compatible | v0.0.4 | Partial · 读取 107 组、写入编辑 42 组、Bash 15 组对照通过。[验证范围](closeout/v0.0.4.md)限文本、精确替换和选定命令输出 |
-| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · 自有 JSONL v1，无树和压缩 |
+| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Planned · 私有 JSONL v1 仅存于独立预览 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
 | RPC | Compatible 或文档化 Partial | v0.2.1 | Planned |
@@ -246,8 +246,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W04 本地验收通过 |
-| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
+| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · P01 系统提示词 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
@@ -383,23 +383,23 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **W04** 三平台回放同一 write 调用的拒绝、取消、过期、批准和再次拒绝。Windows 实机另验目录联接、只读属性和审批期间属性变化。
 - [x] **W04** [独立 C++ consumer](../tests/reference/bash/main.cpp) 只链接 `pi::coding-agent`，完成 write → read → edit → bash verify。
 - [x] **W04 本地验收** 同一候选源码的三平台 CTest 和固定上游差分通过。
-- [ ] **发布** 核对合并、版本说明、标签和 Release。
+- [x] **发布** PR #3 合入 `08728ee`，远端附注标签与 Release 已核对。
 
 ---
 
 ### v0.1.0 — print MVP + Stable Session Wire
 
-关联任务　S01–S02。未到本版本前保持冻结。
+关联任务　[P01、配置、S01–S02 与 print 设计](design/v0.1.0.md)。
 
-当前具备本地会话 JSONL 写入和恢复。完整上游 wire、树和压缩尚未验收。
+原工作树的私有 JSONL 预览独立保留。本版本从已发布的 v0.0.4 开始，尚未接入配置和会话持久化。
 
 **目标阶段为能用。**
 
-- [ ] **未开始** system prompt：tools/guidelines/AGENTS.md/cwd/date。
-- [ ] **部分** settings/custom OpenAI-compatible models/API key env。
+- [ ] **P01 进行中** 系统提示词覆盖工具、指引、AGENTS.md、目录和日期。
+- [ ] **P02 未开始** settings/custom OpenAI-compatible models/API key env。
 - [ ] **未开始** 完整 SessionHeader / SessionEntry wire union：message、thinking_level_change、model_change、compaction、branch_summary、custom、custom_message、label、session_info。
 - [ ] **未开始** 尚未开放行为的 entry 至少 parse/preserve/dump。
-- [ ] **部分** append-only JSONL storage。
+- [ ] **S01 未开始** append-only JSONL storage。
 - [ ] **未开始** `picpp -p` / `--model` / JSON event mode。
 - [ ] **未开始** `install(TARGETS ...)` / headers / export targets。
 - [ ] **未开始** `picppConfig.cmake`。
