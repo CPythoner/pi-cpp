@@ -47,8 +47,11 @@ def main():
     runner = Path(__file__).resolve().parent / "bash" / "runner.mts"
     expected = run([root / "node_modules/.bin/tsx", "--tsconfig", root / "tsconfig.json", runner, root])
     actual = run([args.cpp_runner.resolve()])
-    if len(expected) != 15 or len(actual) != 15 or actual[0].get("text") != "verified":
-        raise RuntimeError("missing cases or failed write/read/edit/bash verification")
+    for label, rows in (("pi", expected), ("cpp", actual)):
+        if len(rows) != 15:
+            raise RuntimeError(f"{label}: expected 15 Bash cases, received {len(rows)}")
+        if rows[0].get("text") != "verified":
+            raise RuntimeError(f"{label}: edited file verification failed: {str(rows[0])[:300]!r}")
     for number, (a, b) in enumerate(zip(expected, actual), 1):
         left, right = normalize(a), normalize(b)
         if left != right:
