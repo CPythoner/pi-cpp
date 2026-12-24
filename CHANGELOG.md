@@ -8,6 +8,7 @@
 - 新增 `loadModelConfig` 和 `ModelSelection`，支持从可信目录加载自定义 OpenAI-compatible 模型，按请求读取环境变量凭据。该入口限定请求地址并隐藏服务端错误正文。
 - 新增 `SessionStore`、`parseSession` 和 `sessionToLlm`。覆盖 pi v3 JSONL 九类记录，保留未知字段，按当前分支恢复历史与已有摘要。独占新建和追加时检查工作区及文件变化，拒绝私有 v1，损坏行提供行号。
 - 新增 `picpp -p`、`--model`、`--mode json`、管道输入和显式会话文件。默认只读，变更文件与执行 Bash 需逐次批准，支持取消模型请求和等待中的审批。
+- 新增 `cmake --install`、可移动的 `picppConfig.cmake` 与 `pi::ai`、`pi::agent`、`pi::coding-agent` 三个导出目标。随包提供 JSON 头文件和静态 HTTP 依赖。固定默认 HTTP 构建选项，关闭本机可选的 HTTP/2、IDN2、SSH2、Brotli 和 Zstd 探测。
 
 ## [v0.0.4] - 2026-12-24
 

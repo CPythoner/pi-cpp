@@ -16,7 +16,7 @@
 **唯一开发目标为 `v0.1.0` print MVP 与会话格式。** 最新发布为 [v0.0.4](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4)。
 
 1. W01–W04 已关闭，三平台各通过 31 项，固定上游差分通过 182 组。标签与发布页核对见[发布记录](closeout/v0.0.4.md)。
-2. 按 [v0.1.0 设计](design/v0.1.0.md)推进 S02。先核对安装和导出依赖，再在干净目录验证 find_package 与 print 等价任务。P01、P02、S01、P03 已通过三平台各 36 项测试，本地固定上游差分通过 302 组。
+2. P01、P02、S01、P03、[S02](design/v0.1.0.md#s02-本地验收记录) 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。下一步按第 9 节核对 v0.1.0 发布候选、兼容性偏差和分发物。当前尚未发布。
 3. 保留原工作树中的跨版本预览。v0.1.1 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
@@ -179,11 +179,11 @@ pi_coding_agent PUBLIC/INTERFACE pi::agent
 picpp           PRIVATE pi::coding-agent
 ```
 
-SDK public include 只允许：
+SDK 公开头使用以下路径。安装时另在 `pi::ai` 上传递固定版本 JSON 的头文件目录 `${CMAKE_INSTALL_INCLUDEDIR}/picpp/vendor`。
 
 ```cmake
 $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-$<INSTALL_INTERFACE:include>
+$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 ```
 
 `src/` 只能 PRIVATE 使用。
@@ -218,9 +218,9 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 | 能力 | v1.0 目标 | 里程碑 | 现状与证据范围 |
 |---|---|---| --- |
-| ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate | Partial · build-tree 消费已测，未冻结 |
-| agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 计划完成主干 | Partial · 独立 Agent consumer 已通过，未冻结 |
-| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · CodingAgent 与四个工厂已通过独立 C++ consumer 验证，未冻结 |
+| ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate | Partial · 构建树和安装树均已独立链接，未冻结 |
+| agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 计划完成主干 | Partial · 构建树和安装树的独立 Agent consumer 已通过，未冻结 |
+| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · 构建树及[安装树独立任务](design/v0.1.0.md#s02-本地验收记录)已通过，未冻结 |
 | Message / Event wire | Compatible | v0.0.2 起 differential gate | Partial · 仅对通过差分的三条 L1、十五条 Agent 轨迹承诺对应字段 |
 | Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
 | read/write/edit/bash | Compatible | v0.0.4 | Partial · 读取 107 组、写入编辑 42 组、Bash 15 组对照通过。[验证范围](closeout/v0.0.4.md)限文本、精确替换和选定命令输出 |
@@ -250,7 +250,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
-| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · P03 本地通过，下一步 S02 |
+| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · S02 本地通过，待版本验收 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
@@ -394,7 +394,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 关联任务　[P01、配置、S01–S02 与 print 设计](design/v0.1.0.md)。
 
-原工作树的私有 JSONL 预览独立保留。本版本从已发布的 v0.0.4 开始，已接入提示词、模型配置、v3 会话存储与 print 命令行。
+原工作树的私有 JSONL 预览独立保留。本版本从已发布的 v0.0.4 开始，已接入提示词、模型配置、v3 会话存储、print 命令行与 SDK 安装导出。
 
 **目标阶段为能用。**
 
@@ -404,9 +404,9 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **S01 本地通过** 尚未开放行为的 entry 支持 parse/preserve/dump，保留嵌套未知字段。
 - [x] **S01 本地通过** append-only JSONL storage。拒绝私有 v1，恢复历史不重放工具。见[验收记录](design/v0.1.0.md#s01-本地验收记录)。
 - [x] **P03 本地通过** `picpp -p` / `--model` / JSON event mode。见[本地验收记录](design/v0.1.0.md#p03-本地验收记录)。
-- [ ] **S02 下一项** `install(TARGETS ...)` / headers / export targets。
-- [ ] **未开始** `picppConfig.cmake`。
-- [ ] **未开始** install-tree clean consumer tests。
+- [x] **S02 本地通过** 安装 CLI、三层 SDK 静态库和 17 个公开头文件，导出三个公开目标。
+- [x] **S02 本地通过** `picppConfig.cmake` 与版本文件支持移动前缀、版本匹配及重复查找。
+- [x] **S02 本地通过** 独立工程从安装树构建，移走 CLI 后由 SDK 执行等价任务。见[三平台验收记录与桌面边界](design/v0.1.0.md#s02-本地验收记录)。
 
 **验收：** CLI 可端到端改文件跑测试；外部 C++ consumer 不使用 CLI 也可完成等价流程。
 

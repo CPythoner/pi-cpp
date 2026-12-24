@@ -55,7 +55,7 @@ pi::coding_agent
 | v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
-| v0.1.0 | print MVP + Stable Session Wire | [开发中，已支持 print 命令行与会话存储](docs/design/v0.1.0.md) |
+| v0.1.0 | print MVP + Stable Session Wire | [开发中，已支持 print、会话存储和 SDK 安装](docs/design/v0.1.0.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -83,6 +83,46 @@ picpp v0.1.0
 ```
 
 [CodingAgent](include/pi/coding-agent/coding_agent.hpp) 接收工作区和 AgentLoopConfig，默认增加只读文本工具。独立使用 [createReadTool](include/pi/coding-agent/tools.hpp) 时链接 `pi::coding-agent`。参见[独立调用与审批示例](tests/consumer/test_coding_agent_sdk.cpp)。写入、编辑和 Bash 分别由宿主显式启用。
+
+### 安装并在独立工程中使用 SDK
+
+构建 Release 后，将 SDK 和 CLI 安装到独立前缀。Windows 多配置生成器同样指定 `--config Release`。
+
+```bash
+cmake --install build/release --config Release --prefix "$HOME/picpp-sdk"
+```
+
+在另一个空目录中创建以下两个文件。`CMakeLists.txt` 只需要声明实际使用的层级。目标会传递 C++17、公开头和静态链接依赖。
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(example LANGUAGES CXX)
+find_package(picpp 0.1 CONFIG REQUIRED)
+add_executable(example main.cpp)
+target_link_libraries(example PRIVATE pi::coding-agent)
+```
+
+`main.cpp` 生成一个内存中的 v3 会话头，无需模型凭据。
+
+```cpp
+#include <pi/coding-agent/session.hpp>
+#include <iostream>
+
+int main() {
+    const auto header = pi::coding_agent::makeSessionHeader(".", "demo");
+    std::cout << header.wire.dump() << '\n';
+}
+```
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/picpp-sdk"
+cmake --build build --config Release
+./build/example
+```
+
+Windows 使用对应路径，Visual Studio 多配置生成器的程序位于 `build/Release/example.exe`。可以将整个安装目录移动到其他位置，再将 `CMAKE_PREFIX_PATH` 指向新前缀。请保留私有静态库和第三方头文件，选择与宿主平台、架构、编译器和运行库匹配的构建。Linux 构建及消费时需要 OpenSSL 开发包，例如 Ubuntu 的 `libssl-dev`。macOS 和 Windows 默认使用系统 TLS。
+
+只用模型协议时链接 `pi::ai`，只用 Agent 运行时时链接 `pi::agent`。[外部工程示例](tests/install/consumer)展示了三个层级。[安装测试](tests/install/check.py)会移动前缀、逐个编译公开头，并在移走 CLI 后通过纯 SDK 运行完整任务。复测需安装 Python 3.9+ 和 Bash，运行 `ctest --preset release -V -R '^test_install$' --no-tests=error`。
 
 ### 在 v0.1.0 开发分支选择模型
 
@@ -231,4 +271,4 @@ void enableBash(pi::agent::AgentLoopConfig& config,
 - 支持 C++17 的编译器（GCC / Clang / MSVC）
 - 运行 Shell 测试需要 Bash。Windows 配置测试时需安装 Git for Windows，CMake 会在 Git 安装目录查找 Bash。
 
-当前通过 CMake FetchContent 拉取 nlohmann/json、fmt、doctest 与 CPR；CPR/libcurl 只作为 `pi::ai` 的 private HTTP 实现依赖，不进入 public SDK API。
+当前通过 CMake FetchContent 拉取 nlohmann/json、doctest 与 CPR。CPR/libcurl 只作为 `pi::ai` 的 private HTTP 实现依赖，不进入 public SDK API。
