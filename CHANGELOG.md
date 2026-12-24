@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### v0.0.3 候选
+
+- 新增独立 `pi::agent` 运行时，支持工具批次、历史修复、steering 与 follow-up 队列、取消和错误恢复。
+- 统一串行与并行工具的监听器线程，拒绝不能验证的 Schema 约束。详见[设计与已知限制](docs/design/v0.0.3.md)。
+- 纳入 15 条固定上游 Agent 差分场景，保留原有 3 条 Provider 场景。详见[候选验收](docs/closeout/v0.0.3.md)。
+- 复核上版发布记录，`v0.0.2` 标签与合并点 `920d14c` 一致。
+
 ## [v0.0.2] - 2026-09-03
 ### Added
 - `pi::ai::Provider`、`Model`、`Context`、`StreamOptions` public API，以及 thread-safe `EventStream` / `AssistantMessageEventStream`

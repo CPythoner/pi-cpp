@@ -52,8 +52,8 @@ pi::coding_agent
 | 版本 | 主题 | 状态 |
 |---|---|---|
 | v0.0.1 | 骨架 + 核心类型 + 三层 SDK 边界 | ✅ Final closeout 完成 |
-| v0.0.2 | Provider / SSE + 真实差分测试基座 | ✅ Final closeout 完成 |
-| v0.0.3 | Agent 主循环 | 待开始 |
+| v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
+| v0.0.3 | Agent 主循环 | [候选验收中](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | 待开始 |
 | v0.1.0 | print MVP + Stable Session Wire | 待开始 |
 
@@ -77,10 +77,10 @@ ctest --preset release
 当前源码版本：
 
 ```text
-picpp v0.0.2
+picpp v0.0.3
 ```
 
-`v0.0.2` 已提供 `pi::ai` Provider / SSE SDK runtime，但 `picpp` 前端仍保持最小入口，只提供版本和帮助信息。交互式 Agent CLI / print MVP 按路线图在 `v0.1.0` 实现，避免在 Provider 基础版本提前冻结错误的 CLI 契约。
+`v0.0.3` 是候选构建，最新发布标签为 `v0.0.2`。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。命令行仍只提供版本和帮助，交互式 Agent 与 print 入口留在后续版本。
 
 ## 本地要求
 

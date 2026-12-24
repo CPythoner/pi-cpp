@@ -11,6 +11,19 @@
 
 ---
 
+## 0. 当前执行顺序（2026-12-24）
+
+**唯一开发目标为 `v0.0.3` Agent 主循环，当前推进 A08 候选验收。** 独立候选 `4049f9c` 构建号为 `v0.0.3`。最新发布标签仍为 `v0.0.2`。跨版本预览保留在原工作树，以下预览状态按[审计快照](audit/2026-12-24-version-alignment.md)记录。
+
+1. R02 已关闭。按[上版标签规则](closeout/v0.0.2.md)核对本地和 origin 的 `v0.0.2`，解引用后均为 `920d14c`。
+2. 按 [v0.0.3 设计](design/v0.0.3.md)核对 [A01–A08 候选验收](closeout/v0.0.3.md)。保持候选范围，继续核对三平台 CI、Compatibility、合并点和标签。
+3. `v0.0.4` 起均未启动正式开发。保留现有本地预览，只在各自版本重新评估、移入和验收。禁止用集成预览替代前序里程碑，禁止把 Qt 引入 pi-cpp。
+4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
+
+勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
+
+---
+
 ## 1. 已确认的架构决策
 
 | 决策项 | 选择 |
@@ -199,28 +212,28 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 状态：
 
 - **Compatible**：已有真实 pi fixture / differential test 证明计划内语义兼容。
-- **Partial**：主要路径已实现，但存在文档化偏差。
+- **Partial**：有已实现的子集，尚有行为偏差或缺少完整验收证据。
 - **Planned**：计划内但尚未实现。
 - **Out of Scope**：v1.0 前明确不做。
 
-| 能力 | v1.0 目标 | 里程碑 |
-|---|---|---|
-| ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate |
-| agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 主干完成 |
-| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 |
-| Message / Event wire | Compatible | v0.0.2 起 differential gate |
-| Agent runLoop | Compatible | v0.0.3 |
-| read/write/edit/bash | Compatible | v0.0.4 |
-| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 |
-| Anthropic Messages | Compatible | v0.1.3 |
-| TUI | Compatible 或文档化 Partial | v0.2.0 |
-| RPC | Compatible 或文档化 Partial | v0.2.1 |
-| grep/find/ls | Compatible | v0.2.1 |
-| Extensions | Partial | v0.2.2；C++ 进程外模型 |
-| Skills / Prompt templates | Compatible 或 Partial | v0.2.3 |
-| 其他 pi Provider 原生协议 | Out of Scope | v1.0 前不做 |
-| OAuth / credential store | Out of Scope | v1.0 前不做 |
-| MCP 内置 | Out of Scope | 后续可 extension 适配 |
+| 能力 | v1.0 目标 | 里程碑 | 现状与证据范围 |
+|---|---|---| --- |
+| ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate | Partial · build-tree 消费已测，未冻结 |
+| agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 计划完成主干 | Partial · 独立 Agent consumer 已通过，未冻结 |
+| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · 预览接口，缺正式 facade |
+| Message / Event wire | Compatible | v0.0.2 起 differential gate | Partial · 仅对通过差分的三条 L1、十五条 Agent 轨迹承诺对应字段 |
+| Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
+| read/write/edit/bash | Compatible | v0.0.4 | Partial · POSIX 工作区预览 |
+| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · 自有 JSONL v1，无树和压缩 |
+| Anthropic Messages | Compatible | v0.1.3 | Planned |
+| TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
+| RPC | Compatible 或文档化 Partial | v0.2.1 | Planned |
+| grep/find/ls | Compatible | v0.2.1 | Partial · 仅 find / grep 预览 |
+| Extensions | Partial | v0.2.2；C++ 进程外模型 | Partial · 单次文本命令与审批预览 |
+| Skills / Prompt templates | Compatible 或 Partial | v0.2.3 | Planned |
+| 其他 pi Provider 原生协议 | Out of Scope | v1.0 前不做 | Out of Scope |
+| OAuth / credential store | Out of Scope | v1.0 前不做 | Out of Scope |
+| MCP 内置 | Out of Scope | 后续可 extension 适配 | Out of Scope |
 
 每个版本 closeout 更新矩阵和 known deviations。
 
@@ -228,23 +241,23 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ## 4. 里程碑总览
 
-| 版本 | 成熟度 | 主题 | 交付标志 |
-|---|---|---|---|
-| `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 |
-| `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness |
-| `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash |
-| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK |
-| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume |
-| `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context |
-| `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch |
-| `v0.2.0` | **好用** | TUI | FTXUI/full-screen，SDK 不依赖 UI |
-| `v0.2.1` | 好用 | RPC + grep/find/ls | headless integration + read-only tools |
-| `v0.2.2` | 好用 | Extensions v1 | subprocess tool/command/hook |
-| `v0.2.3` | 好用 | Skills / Prompts / Resilience | skills、templates、crash-safe session |
-| `v0.3.0` | **核心完成** | Compatibility/API Freeze Candidate | 计划内核心功能基本完成 |
-| `v0.3.x` | 稳定化 | Hardening / RC | compatibility、性能、跨平台、打包 |
-| `v1.0.0` | 稳定 | Stable Contract | 冻结计划内 SDK/API/behavior contract |
+| 版本 | 成熟度 | 主题 | 交付标志 | 执行状态 |
+|---|---|---|---| --- |
+| `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
+| `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
+| `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | **当前** · A01–A07 候选通过，A08 发布未完成 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 冻结预览 · W01–W04 |
+| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
+| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
+| `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
+| `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
+| `v0.2.0` | **好用** | TUI | 先验证 FTXUI，保留 REPL 降级，SDK 不依赖 UI | 冻结预览 · T01–T02 |
+| `v0.2.1` | 好用 | RPC + grep/find/ls | headless integration + read-only tools | 冻结搜索预览 · RPC 未开始 H01 |
+| `v0.2.2` | 好用 | Extensions v1 | subprocess tool/command/hook | 冻结预览 · E01–E03 |
+| `v0.2.3` | 好用 | Skills / Prompts / Resilience | skills、templates、crash-safe session | 未开始 · 残行处理仅为预览 S04 |
+| `v0.3.0` | **核心完成** | Compatibility/API Freeze Candidate | 计划内核心功能基本完成 | 未进入 · F01 |
+| `v0.3.x` | 稳定化 | Hardening / RC | compatibility、性能、跨平台、打包 | 未进入 · F02 |
+| `v1.0.0` | 稳定 | Stable Contract | 冻结计划内 SDK/API/behavior contract | 未进入 · F03 |
 
 ---
 
@@ -254,7 +267,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 **目标：** 在第一版就把后续代码生长的边界固定正确。
 
-已完成/重打 tag 前验收：
+已完成，`v0.0.1` 标签指向 `8997685`。
 
 - [x] `include/pi/ai` / `agent` / `coding-agent`。
 - [x] `src/ai` / `agent` / `coding-agent`。
@@ -271,13 +284,16 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 **仍不宣称：** 手工 fixture 能证明真实 pi compatibility。
 
-**进入 v0.0.2 前唯一已知基础设施债：** CancellationToken callback-under-lock，需要在真实 HTTP 前加固。
+**历史债务已关闭。** CancellationToken 锁内回调问题已在 v0.0.2 T1 加固并测试。
 
 ---
 
 ### v0.0.2 — Provider / SSE + Differential 基座
 
-**状态：✅ Final closeout 完成（2026-09-03）**
+**功能 closeout 于 2026-09-03 完成，2026-12-24 复核发布标签。**
+
+- [x] 合并点 `920d14c` 的 CI 与 Compatibility 通过。本机从该提交独立构建，版本号 v0.0.2，CTest 21/21，见审计 R02、V1。
+- [x] **R02 已关闭** 本地和 origin 的附注标签 `v0.0.2` 均解引用到 `920d14cc380b1fecc3c50782e9609c53790c3f08`，与本轮核对的 origin/main 一致。
 
 **目标：** 在已经稳定的 `ai` SDK 边界内打通第一条真实 Provider 流，同时建立后续版本共同使用的 pi `v0.80.0` compatibility gate。
 
@@ -335,19 +351,16 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.0.3 — Agent 主循环
 
-**目标：** 实现通用 `agent` SDK，不依赖 coding-domain 具体工具。
+**目标**　通用 `pi::agent` 可单独消费，不依赖领域工具、终端和 Qt。以下勾选仅表示候选提交满足对应的代码与测试要求，[候选记录](closeout/v0.0.3.md)按环境区分验证范围。
 
-- [ ] `<pi/agent/tool.hpp>`：AgentTool / result / executionMode。
-- [ ] `<pi/agent/agent.hpp>`：prompt / steer / followUp / abort / subscribe / waitForIdle。
-- [ ] runLoop 双层循环按 pi differential trace 对齐。
-- [ ] `PendingMessageQueue` = `deque<AgentMessage>`。
-- [ ] QueueMode：OneAtATime / All。
-- [ ] steering / follow-up 两条独立队列，不允许单槽覆盖。
-- [ ] 默认 parallel tool batch；支持 per-tool/global sequential。
-- [ ] 结果消息顺序稳定。
-- [ ] abort/error 后正确收尾，可再次 prompt。
-- [ ] tool history repair。
-- [ ] FakeProvider + fake tool 独立 agent consumer example/test。
+- [x] **A01** 从 `920d14c` 独立提取 Agent、构建规则、测试和差分工具。按 46 个文件核对候选并从 Git 归档重新构建。
+- [x] **A02** 将两端 runner、15 个场景与规范轨迹、CMake 目标和工作流纳入候选。固定上游三方比对通过，保留 3 个 Provider 场景。稳定字段篡改及跨段重排会失败。
+- [x] **A03** 复测两种队列模式，运行时并发投递多条 steering 和 follow-up，核对每轮请求与结束边界。
+- [x] **A04** 并行批次和串行单项都在运行线程交付进度及结束事件。覆盖逆序完成、结果顺序、等待拒绝、异常、取消与迟到更新。
+- [x] **A05** 覆盖外部销毁、监听器内释放最后一个所有者、流和工具中止后同实例恢复、监听器异常与新请求。
+- [x] **A06** 明确支持的 Schema 子集。未知约束、深度超限与无效正则拒绝执行。覆盖未使用分支、Unicode 长度及按调用 ID 回填错误。
+- [x] **A07** ScriptedProvider、FakeTool、独立 `test_agent_sdk` 及其余两层 consumer 均可构建运行。
+- [ ] **A08** 候选验收记录已建立。仍待托管 CI、Compatibility、合并点和最终标签复核。未进入下一版。
 
 **验收重点：** 多条 steer/followUp、不丢消息、工具顺序、取消、错误恢复与 pi 一致。
 
@@ -355,17 +368,21 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.0.4 — coding-agent 工具四件套
 
+关联任务　W01–W04。未到本版本前保持冻结。
+
+本机 POSIX 预览已接入 read、write、edit、bash、find 和 grep，复用桌面和终端的审批与结果处理。见预览工作树中的 `docs/design/workspace-preview.md`。版本清单仍按完整跨平台要求验收。
+
 **目标：** 在 agent SDK 上建立 coding domain SDK，真正能修改项目。
 
-- [ ] `<pi/coding-agent/coding_agent.hpp>` facade。
-- [ ] `<pi/coding-agent/tools.hpp>` tool registry/factory。
-- [ ] read：范围/行号/截断/二进制策略。
-- [ ] write：整文件/父目录。
-- [ ] edit：唯一匹配、行尾保持、失败上下文、diff。
-- [ ] bash：reproc++、timeout/cancel、POSIX process group、Windows Job Object。
-- [ ] file mutation queue。
-- [ ] beforeToolCall / afterToolCall hook。
-- [ ] schema validation 错误转 ToolResult。
+- [ ] **未开始** `<pi/coding-agent/coding_agent.hpp>` facade。
+- [ ] **未开始** `<pi/coding-agent/tools.hpp>` tool registry/factory。
+- [ ] **部分** read：范围/行号/截断/二进制策略。
+- [ ] **部分** write：整文件/父目录。
+- [ ] **部分** edit：唯一匹配、行尾保持、失败上下文、diff。
+- [ ] **部分** bash：reproc++、timeout/cancel、POSIX process group、Windows Job Object。
+- [ ] **未开始** file mutation queue。
+- [ ] **部分** beforeToolCall / afterToolCall hook。
+- [ ] **部分** schema validation 错误转 ToolResult。
 
 **验收：** 纯 C++ consumer 只链接 `pi::coding-agent` 完成 `read → edit → bash verify`。
 
@@ -373,17 +390,21 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.1.0 — print MVP + Stable Session Wire
 
-**阶段：能用。**
+关联任务　S01–S02。未到本版本前保持冻结。
 
-- [ ] system prompt：tools/guidelines/AGENTS.md/cwd/date。
-- [ ] settings/custom OpenAI-compatible models/API key env。
-- [ ] 完整 SessionHeader / SessionEntry wire union：message、thinking_level_change、model_change、compaction、branch_summary、custom、custom_message、label、session_info。
-- [ ] 尚未开放行为的 entry 至少 parse/preserve/dump。
-- [ ] append-only JSONL storage。
-- [ ] `picpp -p` / `--model` / JSON event mode。
-- [ ] `install(TARGETS ...)` / headers / export targets。
-- [ ] `picppConfig.cmake`。
-- [ ] install-tree clean consumer tests。
+当前具备本地会话 JSONL 写入和恢复。完整上游 wire、树和压缩尚未验收。
+
+**目标阶段为能用。**
+
+- [ ] **未开始** system prompt：tools/guidelines/AGENTS.md/cwd/date。
+- [ ] **部分** settings/custom OpenAI-compatible models/API key env。
+- [ ] **未开始** 完整 SessionHeader / SessionEntry wire union：message、thinking_level_change、model_change、compaction、branch_summary、custom、custom_message、label、session_info。
+- [ ] **未开始** 尚未开放行为的 entry 至少 parse/preserve/dump。
+- [ ] **部分** append-only JSONL storage。
+- [ ] **未开始** `picpp -p` / `--model` / JSON event mode。
+- [ ] **未开始** `install(TARGETS ...)` / headers / export targets。
+- [ ] **未开始** `picppConfig.cmake`。
+- [ ] **未开始** install-tree clean consumer tests。
 
 **验收：** CLI 可端到端改文件跑测试；外部 C++ consumer 不使用 CLI 也可完成等价流程。
 
@@ -391,48 +412,58 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.1.1 — REPL + Resume
 
-- [ ] line REPL + ANSI streaming + tool blocks。
-- [ ] Ctrl+C 当前轮取消。
-- [ ] `/help /model /clear /new /save /exit`。
-- [ ] Windows VT/UTF-8；non-TTY fallback。
-- [ ] session tree 基础 path query。
-- [ ] `--continue` / `--resume <id>`。
-- [ ] REPL 只消费 coding-agent public API/event。
+关联任务　TERM-01。未到本版本前保持冻结。
+
+- [ ] **未开始** line REPL + ANSI streaming + tool blocks。
+- [ ] **未开始** Ctrl+C 当前轮取消。
+- [ ] **未开始** `/help /model /clear /new /save /exit`。
+- [ ] **未开始** Windows VT/UTF-8；non-TTY fallback。
+- [ ] **未开始** session tree 基础 path query。
+- [ ] **未开始** `--continue` / `--resume <id>`。
+- [ ] **未开始** REPL 只消费 coding-agent public API/event。
 
 ---
 
 ### v0.1.2 — Session Tree + Compaction
 
-- [ ] `/tree` / `/fork <entryId>`。
-- [ ] BranchSummaryEntry。
-- [ ] manual/auto compaction + CompactionEntry。
-- [ ] token/context/cost state。
-- [ ] 长 session 流式读取基础。
-- [ ] 不重写历史 JSONL。
+关联任务　S03 / TERM-02。未到本版本前保持冻结。
+
+- [ ] **未开始** `/tree` / `/fork <entryId>`。
+- [ ] **未开始** BranchSummaryEntry。
+- [ ] **未开始** manual/auto compaction + CompactionEntry。
+- [ ] **未开始** token/context/cost state。
+- [ ] **未开始** 长 session 流式读取基础。
+- [ ] **未开始** 不重写历史 JSONL。
 
 ---
 
 ### v0.1.3 — Anthropic + Model Catalog
 
-- [ ] Anthropic Messages SSE / thinking/signature / usage/stop reason。
-- [ ] model metadata 以 pi `v0.80.0` 为第一来源。
-- [ ] Tau catalog 只参考组织方式，不定义 canonical metadata。
-- [ ] user catalog override。
-- [ ] runtime model switch + model_change entry。
-- [ ] provider compat flags 数据驱动。
+关联任务　M01。未到本版本前保持冻结。
+
+- [ ] **未开始** Anthropic Messages SSE / thinking/signature / usage/stop reason。
+- [ ] **未开始** model metadata 以 pi `v0.80.0` 为第一来源。
+- [ ] **未开始** Tau catalog 只参考组织方式，不定义 canonical metadata。
+- [ ] **未开始** user catalog override。
+- [ ] **未开始** runtime model switch + model_change entry。
+- [ ] **未开始** provider compat flags 数据驱动。
 
 ---
 
 ### v0.2.0 — TUI
 
-**阶段：好用。**
+关联任务　T01–T02。未到本版本前保持冻结。
 
-- [ ] FTXUI CJK/IME/Windows Terminal/conhost/WezTerm go/no-go spike。
-- [ ] 不达标时增强 REPL fallback，不污染 SDK。
-- [ ] message stream / tool fold / Markdown basic render。
-- [ ] multiline input/history/paste。
-- [ ] model/context/cost/branch status。
-- [ ] approval UI / theme / `--no-tui`。
+预览工作树中的 `docs/architecture/terminal-ui.md`涵盖 REPL、全屏 TUI、审批与降级。已接入 ncursesw 交互预览，范围见该文的预览说明与 TERM-03 至 TERM-05 验收清单。
+
+**目标阶段为好用。**
+
+- [ ] **未开始** FTXUI CJK/IME/Windows Terminal/conhost/WezTerm go/no-go spike。
+- [ ] **未开始** 不达标时增强 REPL fallback，不污染 SDK。
+- [ ] **部分** message stream / tool fold / Markdown basic render。
+- [ ] **部分** multiline input/history/paste。
+- [ ] **未开始** model/context/cost/branch status。
+- [ ] **部分** approval UI / theme / `--no-tui`。
 
 FTXUI 只能属于 `apps/picpp`。
 
@@ -440,23 +471,29 @@ FTXUI 只能属于 `apps/picpp`。
 
 ### v0.2.1 — RPC + grep/find/ls
 
-- [ ] `picpp --mode rpc` stdin/stdout JSONL。
-- [ ] prompt/steer/followUp/abort/fork/compact/status/exit。
-- [ ] Agent/Coding events 通知。
-- [ ] grep/find/ls。
-- [ ] stdout protocol pure；logs stderr。
-- [ ] RPC adapter 只调 public SDK。
+关联任务　H01。未到本版本前保持冻结。
+
+- [ ] **未开始** `picpp --mode rpc` stdin/stdout JSONL。
+- [ ] **未开始** prompt/steer/followUp/abort/fork/compact/status/exit。
+- [ ] **未开始** Agent/Coding events 通知。
+- [ ] **部分** grep/find/ls。
+- [ ] **未开始** stdout protocol pure；logs stderr。
+- [ ] **未开始** RPC adapter 只调 public SDK。
 
 ---
 
 ### v0.2.2 — Extensions v1
 
-- [ ] subprocess manifest + protocolVersion/capabilities。
-- [ ] register_tool / register_command。
-- [ ] beforeToolCall / afterToolCall 首批 hooks。
-- [ ] spawn/ready/timeout/cancel/crash/restart/disable。
-- [ ] permission-gate / subagent examples。
-- [ ] Extension Compatibility Matrix。
+关联任务　E01–E03。未到本版本前保持冻结。
+
+预览工作树中的 `docs/design/v0.2.2.md` · 文本命令注册表、逐次审批、结果回填和两端集成已在本机提前验证。以下清单按完整版本验收。
+
+- [ ] **部分** subprocess manifest + protocolVersion/capabilities。
+- [ ] **部分** register_tool / register_command。
+- [ ] **未开始** beforeToolCall / afterToolCall 首批 hooks。
+- [ ] **部分** spawn/ready/timeout/cancel/crash/restart/disable。
+- [ ] **未开始** permission-gate / subagent examples。
+- [ ] **未开始** Extension Compatibility Matrix。
 
 实现机制允许不同于 TS 动态加载，但承诺的行为面必须明确。
 
@@ -464,34 +501,38 @@ FTXUI 只能属于 `apps/picpp`。
 
 ### v0.2.3 — Skills / Prompts / Resilience
 
-- [ ] Skills discovery / expansion。
-- [ ] Prompt templates → slash commands。
-- [ ] JSONL 半行/崩溃恢复。
-- [ ] configurable retry policy。
-- [ ] 大 session 流式读取 / 低峰值内存。
-- [ ] old fixture / corrupted tail / unknown entry-field tests。
+关联任务　S04。未到本版本前保持冻结。
+
+- [ ] **未开始** Skills discovery / expansion。
+- [ ] **未开始** Prompt templates → slash commands。
+- [ ] **部分** JSONL 半行/崩溃恢复。
+- [ ] **部分** configurable retry policy。已有 Provider 重试，完整配置与跨层策略待验。
+- [ ] **未开始** 大 session 流式读取 / 低峰值内存。
+- [ ] **部分** old fixture / corrupted tail / unknown entry-field tests。
 
 ---
 
 ### v0.3.0 — Core Complete / API Freeze Candidate
 
+关联任务　F01。未到本版本前保持冻结。
+
 **含义：** pi `v0.80.0` 的**计划内核心 Coding Agent 功能基本完成**，不是全功能克隆。
 
 准入：
 
-- [ ] ai Provider/event/cancellation 主干完成。
-- [ ] agent runLoop/queue/tool execution/abort/error 主干 Compatible。
-- [ ] coding-agent tools/session/config/catalog/extensions/skills 计划内项完成或明确 Partial。
-- [ ] print/REPL/TUI/RPC 适配稳定。
-- [ ] 三层 SDK build-tree + install-tree consumer tests。
+- [ ] **部分** ai Provider/event/cancellation 主干完成。
+- [ ] **部分** agent runLoop/queue/tool execution/abort/error 主干 Compatible。
+- [ ] **部分** coding-agent tools/session/config/catalog/extensions/skills 计划内项完成或明确 Partial。
+- [ ] **部分** print/REPL/TUI/RPC 适配稳定。
+- [ ] **部分** 三层 SDK build-tree + install-tree consumer tests。
 
 冻结工作：
 
-- [ ] Compatibility Matrix 全量审计。
-- [ ] public header naming/ownership/include hygiene/lifetime/error model 审计。
-- [ ] 删除明显临时 public API。
-- [ ] sanitizer/stress/cancellation/session-corruption tests。
-- [ ] SDK examples/API reference。
+- [ ] **待验** Compatibility Matrix 全量审计。
+- [ ] **待验** public header naming/ownership/include hygiene/lifetime/error model 审计。
+- [ ] **待验** 删除明显临时 public API。
+- [ ] **待验** sanitizer/stress/cancellation/session-corruption tests。
+- [ ] **待验** SDK examples/API reference。
 
 v0.3.0 后新增主功能默认进入 post-v1 backlog。
 
@@ -499,34 +540,38 @@ v0.3.0 后新增主功能默认进入 post-v1 backlog。
 
 ### v0.3.x — Hardening / RC
 
+关联任务　F02。未到本版本前保持冻结。
+
 允许：compatibility fix、bugfix、public API freeze 修正、性能/内存、跨平台、打包、tests/docs。
 
 不允许：新 Provider 大类、新 UI 模式、新扩展体系、与 v1 无关的大功能。
 
 重点：
 
-- E2E matrix：平台 × Provider protocol × print/REPL/TUI/RPC。
-- SDK consumer matrix：build tree / install tree / 三平台。
-- 冷启动、idle memory、大 session、长 TUI benchmark。
-- release artifact + checksum + install guide。
-- known deviations / migration / API reference。
+- [ ] **待验** E2E matrix：平台 × Provider protocol × print/REPL/TUI/RPC。
+- [ ] **待验** SDK consumer matrix：build tree / install tree / 三平台。
+- [ ] **待验** 冷启动、idle memory、大 session、长 TUI benchmark。
+- [ ] **待验** release artifact + checksum + install guide。
+- [ ] **待验** known deviations / migration / API reference。
 
 ---
 
 ### v1.0.0 — Stable Contract
 
+关联任务　F03。未到本版本前保持冻结。
+
 **不新增功能。**
 
 准入：
 
-- [ ] v0.3.x RC 稳定。
-- [ ] Compatibility Matrix 无未解释 Planned 项。
-- [ ] 三平台 executable artifact 干净环境可运行。
-- [ ] `find_package(picpp CONFIG REQUIRED)` 三平台 consumer 通过。
-- [ ] `pi::ai` / `pi::agent` / `pi::coding-agent` API 文档完整。
-- [ ] deterministic differential tests 全绿。
-- [ ] E2E smoke matrix 全绿。
-- [ ] CHANGELOG / README / migration / known deviations 完整。
+- [ ] **待验** v0.3.x RC 稳定。
+- [ ] **待验** Compatibility Matrix 无未解释 Planned 项。
+- [ ] **待验** 三平台 executable artifact 干净环境可运行。
+- [ ] **待验** `find_package(picpp CONFIG REQUIRED)` 三平台 consumer 通过。
+- [ ] **待验** `pi::ai` / `pi::agent` / `pi::coding-agent` API 文档完整。
+- [ ] **待验** deterministic differential tests 全绿。
+- [ ] **待验** E2E smoke matrix 全绿。
+- [ ] **待验** CHANGELOG / README / migration / known deviations 完整。
 
 ---
 
@@ -562,6 +607,8 @@ v0.3.0 后新增主功能默认进入 post-v1 backlog。
 ---
 
 ## 8. 风险与对策
+
+以下为长期风险。具体缺陷、版本归属和关闭测试见[审计台账](audit/2026-12-24-version-alignment.md)。
 
 | 风险 | 等级 | 对策 |
 |---|---|---|
