@@ -13,7 +13,7 @@ void printHelp(std::ostream& out) {
            "  picpp --version\n"
            "  picpp --help\n\n"
            "This build exposes the Agent runtime through the pi::agent SDK.\n"
-           "Interactive agent CLI is planned for v0.1.0.\n";
+           "Print mode is under development.\n";
 }
 
 } // namespace

@@ -78,7 +78,7 @@ picpp_add_sdk_consumer_test(
 
 add_test(NAME picpp_version COMMAND $<TARGET_FILE:picpp> --version)
 set_tests_properties(picpp_version PROPERTIES
-    PASS_REGULAR_EXPRESSION "^picpp v0\\.0\\.4"
+    PASS_REGULAR_EXPRESSION "^picpp v0\\.1\\.0"
 )
 
 add_test(NAME picpp_help COMMAND $<TARGET_FILE:picpp> --help)
@@ -88,7 +88,7 @@ set_tests_properties(picpp_help PROPERTIES
 
 add_test(NAME picpp_help_default COMMAND $<TARGET_FILE:picpp>)
 set_tests_properties(picpp_help_default PROPERTIES
-    PASS_REGULAR_EXPRESSION "Interactive agent CLI is planned for v0.1.0"
+    PASS_REGULAR_EXPRESSION "Print mode is under development"
 )
 set_tests_properties(test_agent_tools test_agent_queue test_agent_lifecycle PROPERTIES TIMEOUT 30)
 
@@ -110,3 +110,6 @@ endif()
 picpp_add_sdk_consumer_test(test_workspace_replay
     "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_workspace_replay.cpp" pi::coding-agent)
 set_tests_properties(test_workspace_replay PROPERTIES TIMEOUT 30)
+
+picpp_add_sdk_consumer_test(test_system_prompt
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_system_prompt.cpp" pi::coding-agent)

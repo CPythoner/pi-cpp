@@ -351,12 +351,17 @@ Workspace::Workspace(const fs::path& root) {
     root_ = std::make_shared<Root>(root);
 }
 
-std::string Workspace::readText(const std::string& input, const Signal& signal) const {
+std::optional<std::string> Workspace::readTextIfPresent(const std::string& input,
+                                                        const Signal& signal) const {
     checkCancelled(signal);
     const auto path = relativePath(input);
-    auto file = root_->walk(path.parent_path(), false, signal).load(path.filename(), signal);
-    if (!file.text) throw Error("Cannot open workspace file");
-    return std::move(*file.text);
+    return root_->walk(path.parent_path(), false, signal).load(path.filename(), signal).text;
+}
+
+std::string Workspace::readText(const std::string& input, const Signal& signal) const {
+    auto text = readTextIfPresent(input, signal);
+    if (!text) throw Error("Cannot open workspace file");
+    return std::move(*text);
 }
 
 void Workspace::mutate(const std::string& input, const Signal& signal, const Plan& plan) const {

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(picpp VERSION 0.0.4 LANGUAGES CXX)
+project(picpp VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,6 +64,7 @@ target_link_libraries(pi_agent PUBLIC pi::ai Threads::Threads)
 # coding-agent SDK：v0.0.4 起加入 coding tools；v0.0.1 已冻结依赖与 public include 边界。
 add_library(pi_coding_agent STATIC
     src/coding-agent/coding_agent.cpp
+    src/coding-agent/system_prompt.cpp
     src/coding-agent/bash.cpp
     src/coding-agent/workspace.cpp
     src/coding-agent/read.cpp

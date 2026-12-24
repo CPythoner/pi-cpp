@@ -11,6 +11,8 @@ namespace pi::coding_agent {
 class Workspace {
 public:
     explicit Workspace(const std::filesystem::path& root);
+    std::optional<std::string> readTextIfPresent(const std::string& path,
+                                                  const ai::CancellationToken& signal) const;
     std::string readText(const std::string& path, const ai::CancellationToken& signal) const;
 
     // Plan and approve the exact replacement while holding this path's slot.
