@@ -55,7 +55,7 @@ pi::coding_agent
 | v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
-| v0.1.0 | print MVP + Stable Session Wire | [开发中，已接入提示词、模型配置与会话存储](docs/design/v0.1.0.md) |
+| v0.1.0 | print MVP + Stable Session Wire | [开发中，已支持 print 命令行与会话存储](docs/design/v0.1.0.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -76,7 +76,7 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-当前开发分支的命令行输出
+当前开发分支的版本输出
 
 ```text
 picpp v0.1.0
@@ -121,6 +121,25 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 ```
 
 将返回值传给下方的 `runTask`。显式选择优先于默认项。两者都缺失时，目录中必须只有一个模型。密钥字段仅接受 `$NAME` 或 `${NAME}`，每次请求从当前进程环境读取。请勿将密钥写进配置、请求地址或提示词。配置入口仅支持 OpenAI-compatible 的 `openai-completions`，要求 HTTPS，本机回环地址可用 HTTP。模型级地址可覆盖提供方地址，使用同一个提供方凭据，请检查两者。请求不跟随重定向。详细限制见 [P02 配置契约](docs/design/v0.1.0.md#p02-实现契约)。
+
+### 运行 print 命令行
+
+按上面的示例把模型配置放在用户目录的 `.picpp` 中，将地址和模型换成实际值，并在环境中设置 `TEAM_API_KEY`。也可以用 `PICPP_CONFIG_DIR` 指向其他可信目录，或用优先级最高的 `--config-dir DIR`。当前目录就是工作区。以下命令从仓库根目录运行，Windows 使用 `build/release/picpp.exe`。
+
+```bash
+./build/release/picpp -p "阅读 README.md，概括构建步骤"
+./build/release/picpp --mode json --model team/group/fast "列出项目依赖"
+printf '这段文字需要改写' | ./build/release/picpp -p --no-tools "。请改成书面语。"
+./build/release/picpp -p --session "$HOME/.picpp/demo.jsonl" "整理当前任务"
+./build/release/picpp -p --session "$HOME/.picpp/demo.jsonl" "继续上次任务"
+./build/release/picpp -p --tools read,edit,write,bash "修复失败的测试并运行验证"
+```
+
+- `--model` 精确匹配唯一 ID 或 `provider/id`。重名时用 `--provider team --model group/fast`。多个提示依次发送，管道输入去掉首尾空白后直接拼在首条提示前。以短横线开头的提示放在 `--` 后面。默认仅输出最后一轮的文本，`--mode json` 先写 v3 会话头，再逐行输出实时事件。诊断和审批发往 stderr。
+- 默认会话只保留在内存中。指定 `--session FILE` 后在已有的私有目录中新建或恢复日志，每轮追加新消息。恢复时按本次配置选模型。日志、事件、输入和工具结果可能包含敏感内容，请保护好明文文件。只有加上 `--project-instructions` 才自动读取根目录 AGENTS.md。
+- 默认只开放 read。`--tools` 指定完整工具列表，`--no-tools` 全部关闭。终端逐次显示文件差异或完整命令，输入一行 `yes` 仅批准本次调用。Bash 以当前用户身份运行，可访问工作区外的文件和网络。可用 `--bash-path` 指定可信 Bash 的绝对路径。
+- 管道输入默认不能批准操作。自动化宿主可用 `--approve-stdin` 把 stdin 单独留给审批，提示必须通过参数传入。宿主应先检查 stderr 对应的预览，逐次返回 `yes` 或 `no`，不要把不可信文本接到审批通道。拒绝会作为工具错误发回模型。
+- 成功退出码为 0，运行错误为 1，参数错误为 2，Ctrl+C 为 130。单次工具拒绝后模型仍可继续回答，自动化验收还须检查事件中的 `tool_execution_end.isError`。见 [P03 验收范围](docs/design/v0.1.0.md#p03-命令行设计)。
 
 ### 在 v0.1.0 开发分支构造系统提示词
 
@@ -204,7 +223,7 @@ void enableBash(pi::agent::AgentLoopConfig& config,
 
 默认超时上限 10 秒。POSIX 使用 `/bin/bash`，Windows 使用 Git for Windows 的 Bash。非标准安装时将 `options.shellPath` 设为可信的绝对路径，例如 Git 安装目录中的 `usr/bin/bash.exe`。参见[调用契约](docs/design/v0.0.4.md#调用契约)和[四工具调用示例](tests/reference/bash/main.cpp)。示例只允许内置测试命令，生产宿主需自行接入逐次审批。
 
-从 `v0.0.3` 起，SDK 提供 Agent 主循环与工具调度。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。命令行仍只提供版本和帮助，交互式 Agent 与 print 入口留在后续版本。
+从 `v0.0.3` 起，SDK 提供 Agent 主循环与工具调度。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。当前命令行支持单次任务。交互式 REPL 留在 v0.1.1。
 
 ## 本地要求
 
