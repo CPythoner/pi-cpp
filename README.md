@@ -55,7 +55,7 @@ pi::coding_agent
 | v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
-| v0.1.0 | print MVP + Stable Session Wire | [开发中，已接入提示词与模型配置](docs/design/v0.1.0.md) |
+| v0.1.0 | print MVP + Stable Session Wire | [开发中，已接入提示词、模型配置与会话存储](docs/design/v0.1.0.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -140,6 +140,35 @@ void runTask(const std::filesystem::path& trustedRoot, pi::agent::AgentLoopConfi
 ```
 
 调用方需提前配置模型和 Provider 或 streamFn。示例显式开启了项目指引，会把可信根目录的 AGENTS.md 原文发送给模型。该选项默认关闭。仅构造提示词时可调用 [buildSystemPrompt](include/pi/coding-agent/system_prompt.hpp)，它只使用传入的工具列表。
+
+### 在 v0.1.0 开发分支保存和恢复会话
+
+把日志放在宿主管理的私有目录中。首次调用传入新路径和 `first=true`，下一轮传相同路径和 `false`。示例始终使用宿主传入的模型，只追加本轮消息。工具与审批策略每次由宿主提供。
+
+```cpp
+#include <pi/coding-agent/coding_agent.hpp>
+#include <pi/coding-agent/session.hpp>
+#include <utility>
+
+void runTurn(const std::filesystem::path& root, const std::filesystem::path& file,
+             pi::agent::AgentLoopConfig config, bool first, std::string prompt) {
+    using namespace pi::coding_agent;
+    auto store = first ? SessionStore::create(file, root, "demo") : SessionStore::open(file, root);
+    auto history = store.document().context();
+    auto previous = history.messages.size();
+    pi::agent::AgentOptions options;
+    options.initialMessages = std::move(history.messages);
+    config.convertToLlm = sessionToLlm;
+    store.appendModelChange(config.model);
+    CodingAgent app(root, std::move(config), std::move(options));
+    app.agent().prompt(std::move(prompt)).get();
+    const auto state = app.agent().state();
+    for (std::size_t i = previous; i < state.messages.size(); ++i)
+        store.appendMessage(state.messages[i]);
+}
+```
+
+[SessionStore](include/pi/coding-agent/session.hpp) 使用 pi v3 JSONL。已有文件不覆盖，工作区不一致或日志已被其他写入者修改时拒绝写入。每次追加单独刷新，多条记录不构成事务。旧版私有日志须另存。用 `parseSession(text)` 可离线检查其他平台的日志，`skippedLines` 列出跳过的坏行。会话以明文保存，工具输出和用户输入可能包含敏感信息。详见 [S01 边界](docs/design/v0.1.0.md#s01-设计与验收边界)。
 
 ### 注册需要审批的工具
 

@@ -6,6 +6,7 @@
 
 - v0.1.0 开发中。新增 `SystemPromptOptions` 与 `buildSystemPrompt`，可按工具顺序生成指引、追加项目上下文和本地日期与目录。CodingAgent 的新重载显式启用此行为。原构造方式不变。
 - 新增 `loadModelConfig` 和 `ModelSelection`，支持从可信目录加载自定义 OpenAI-compatible 模型，按请求读取环境变量凭据。该入口限定请求地址并隐藏服务端错误正文。
+- 新增 `SessionStore`、`parseSession` 和 `sessionToLlm`。覆盖 pi v3 JSONL 九类记录，保留未知字段，按当前分支恢复历史与已有摘要。独占新建和追加时检查工作区及文件变化，拒绝私有 v1，损坏行提供行号。
 
 ## [v0.0.4] - 2026-12-24
 
