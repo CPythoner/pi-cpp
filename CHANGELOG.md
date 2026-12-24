@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- v0.1.0 开发中。新增 `SystemPromptOptions` 与 `buildSystemPrompt`，可按工具顺序生成指引、追加项目上下文和本地日期与目录。CodingAgent 的新重载显式启用此行为。原构造方式不变。
+
 ## [v0.0.4] - 2026-12-24
 
 ### Coding Agent SDK

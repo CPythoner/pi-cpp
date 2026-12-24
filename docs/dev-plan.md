@@ -16,7 +16,7 @@
 **唯一开发目标为 `v0.1.0` print MVP 与会话格式。** 最新发布为 [v0.0.4](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4)。
 
 1. W01–W04 已关闭，三平台各通过 31 项，固定上游差分通过 182 组。标签与发布页核对见[发布记录](closeout/v0.0.4.md)。
-2. 按 [v0.1.0 设计](design/v0.1.0.md)从 P01 系统提示词开始，再推进配置、会话、print 与 SDK 安装验证。
+2. 按 [v0.1.0 设计](design/v0.1.0.md)推进 P02 模型配置和环境变量凭据。P01 已通过本地三平台测试和 69 组提示词对照。后续依次推进会话、print 与 SDK 安装验证。
 3. 保留原工作树中的跨版本预览。v0.1.1 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
@@ -224,6 +224,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | Message / Event wire | Compatible | v0.0.2 起 differential gate | Partial · 仅对通过差分的三条 L1、十五条 Agent 轨迹承诺对应字段 |
 | Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
 | read/write/edit/bash | Compatible | v0.0.4 | Partial · 读取 107 组、写入编辑 42 组、Bash 15 组对照通过。[验证范围](closeout/v0.0.4.md)限文本、精确替换和选定命令输出 |
+| System prompt | Compatible | v0.1.0 | Partial · 69 组对照通过，仅显式加载工作区根指引，省略上游文档导航和全局扫描 |
 | Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Planned · 私有 JSONL v1 仅存于独立预览 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
@@ -247,7 +248,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
-| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · P01 系统提示词 |
+| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · P01 本地通过，下一步 P02 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
@@ -395,8 +396,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 **目标阶段为能用。**
 
-- [ ] **P01 进行中** 系统提示词覆盖工具、指引、AGENTS.md、目录和日期。
-- [ ] **P02 未开始** settings/custom OpenAI-compatible models/API key env。
+- [x] **P01 本地通过** 系统提示词覆盖工具、指引、根目录 AGENTS.md、目录和日期。见[对照范围](design/v0.1.0.md#p01-上游对照与复测)。
+- [ ] **P02 下一项** 已核对上游配置解析，待实现 settings、自定义 OpenAI-compatible 模型和环境变量凭据。
 - [ ] **未开始** 完整 SessionHeader / SessionEntry wire union：message、thinking_level_change、model_change、compaction、branch_summary、custom、custom_message、label、session_info。
 - [ ] **未开始** 尚未开放行为的 entry 至少 parse/preserve/dump。
 - [ ] **S01 未开始** append-only JSONL storage。

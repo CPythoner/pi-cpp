@@ -55,7 +55,7 @@ pi::coding_agent
 | v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
-| v0.1.0 | print MVP + Stable Session Wire | 待开始 |
+| v0.1.0 | print MVP + Stable Session Wire | [开发中，已接入系统提示词](docs/design/v0.1.0.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -76,13 +76,34 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-本版命令行输出
+当前开发分支的命令行输出
 
 ```text
-picpp v0.0.4
+picpp v0.1.0
 ```
 
 [CodingAgent](include/pi/coding-agent/coding_agent.hpp) 接收工作区和 AgentLoopConfig，默认增加只读文本工具。独立使用 [createReadTool](include/pi/coding-agent/tools.hpp) 时链接 `pi::coding-agent`。参见[独立调用与审批示例](tests/consumer/test_coding_agent_sdk.cpp)。写入、编辑和 Bash 分别由宿主显式启用。
+
+### 在 v0.1.0 开发分支构造系统提示词
+
+已有的构造方式原样转发宿主设置的系统提示词。使用第四个参数时，SDK 根据实际注册的工具添加说明、指引、日期和工作目录。已有的非空 `config.systemPrompt` 会替代默认的工具与指引段。
+
+```cpp
+#include <pi/coding-agent/coding_agent.hpp>
+#include <utility>
+
+void runTask(const std::filesystem::path& trustedRoot, pi::agent::AgentLoopConfig config) {
+    pi::coding_agent::SystemPromptOptions prompt;
+    prompt.loadProjectInstructions = true;
+    prompt.guidelines = {"Summarize the files you inspected."};
+    pi::coding_agent::CodingAgent app(trustedRoot, std::move(config), {}, prompt);
+    app.agent().prompt("Inspect the project layout").get();
+}
+```
+
+调用方需提前配置模型和 Provider 或 streamFn。示例显式开启了项目指引，会把可信根目录的 AGENTS.md 原文发送给模型。该选项默认关闭。仅构造提示词时可调用 [buildSystemPrompt](include/pi/coding-agent/system_prompt.hpp)，它只使用传入的工具列表。
+
+### 注册需要审批的工具
 
 在创建 CodingAgent 前，向已有的 AgentLoopConfig 注册所需工具。下面的函数要求宿主提供逐次审批实现。
 
