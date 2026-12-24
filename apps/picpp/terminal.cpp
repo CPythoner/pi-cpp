@@ -80,6 +80,10 @@ std::size_t readInput(char* data, std::size_t count) {
 void setupTerminal() {
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
+    // A console app launched from a new process group can inherit ignored Ctrl+C.
+    // Restore delivery for an attached terminal without touching redirected jobs.
+    if (terminalInput() && terminalOutput() && !SetConsoleCtrlHandler(nullptr, FALSE))
+        throw std::runtime_error("cannot enable console interrupts");
     if (!SetConsoleCtrlHandler(onControl, TRUE))
         throw std::runtime_error("cannot handle console signals");
 #else
