@@ -145,14 +145,15 @@ bool terminalOutput() {
 }
 
 bool terminalColor() {
-    if (std::getenv("NO_COLOR")) return false;
-    const auto* term = std::getenv("TERM");
-    if (term && std::string(term) == "dumb") return false;
 #ifdef _WIN32
+    if (!environment(L"NO_COLOR").empty() || environment(L"TERM") == L"dumb") return false;
     DWORD mode;
     return GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode) &&
            (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING);
 #else
+    if (std::getenv("NO_COLOR")) return false;
+    const auto* term = std::getenv("TERM");
+    if (term && std::string(term) == "dumb") return false;
     return term && *term;
 #endif
 }
