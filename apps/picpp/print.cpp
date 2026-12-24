@@ -6,7 +6,6 @@
 
 #include <chrono>
 #include <future>
-#include <iostream>
 #include <random>
 #include <stdexcept>
 
@@ -56,16 +55,23 @@ void addTools(const Options& options, const fs::path& root, agent::AgentLoopConf
     }
 }
 
-void emitLine(const Json& value) {
-    std::cout << value.dump() << '\n' << std::flush;
-    if (!std::cout) throw std::runtime_error("cannot write JSON events");
+// pi's print mode subscribes to the session, one level above raw Agent events.
+Json sessionEvent(const agent::AgentEvent& event) {
+    Json result = event;
+    if (std::holds_alternative<agent::EvAgentEnd>(event)) result["willRetry"] = false;
+    if (std::holds_alternative<agent::EvMessageUpdate>(event)) {
+        auto& update = result.at("assistantMessageEvent");
+        if (update.contains("toolCall")) update.at("toolCall")["type"] = "toolCall";
+        if (update.contains("partial")) update.at("partial")["role"] = "assistant";
+    }
+    return result;
 }
+
+void emitLine(const Json& value) { writeLine(value.dump()); }
 
 void answer(const ai::AssistantMessage& message) {
     for (const auto& block : message.content)
-        if (auto* text = std::get_if<ai::TextContent>(&block)) std::cout << text->text << '\n';
-    std::cout.flush();
-    if (!std::cout) throw std::runtime_error("cannot write response");
+        if (auto* text = std::get_if<ai::TextContent>(&block)) writeLine(text->text);
 }
 } // namespace
 
@@ -108,7 +114,7 @@ int runPrint(const Options& options) {
         runtime.subscribe([&](const agent::AgentEvent& event) {
             if (outputFailed) return;
             try {
-                emitLine(event);
+                emitLine(sessionEvent(event));
             } catch (const std::exception&) {
                 outputFailed = true;
                 runtime.abort();

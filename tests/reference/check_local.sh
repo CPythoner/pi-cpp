@@ -13,7 +13,7 @@ jobs=${CMAKE_BUILD_PARALLEL_LEVEL:-3}
 fixtures=tests/fixtures/pi-v0.80.0
 
 cmake --preset release
-cmake --build --preset release --parallel "$jobs" --target pi_reference_trace pi_agent_reference_trace
+cmake --build --preset release --parallel "$jobs" --target picpp pi_reference_trace pi_agent_reference_trace
 python3 tests/reference/run_differential.py --pi-root "$pi_root" \
     --cpp-runner build/release/tests/pi_reference_trace \
     --output-dir build/reference-traces --fixture-dir "$fixtures/traces"
@@ -28,3 +28,4 @@ for tool in read mutation bash prompt config session; do
     python3 "tests/reference/run_${tool}_differential.py" \
         --pi-root "$pi_root" --cpp-runner "build/sdk-consumers/${tool}_consumer"
 done
+python3 tests/reference/run_print_differential.py --pi-root "$pi_root" --cpp-runner build/release/picpp

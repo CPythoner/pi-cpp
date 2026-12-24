@@ -117,6 +117,10 @@ def exercise(cli, bash, server, base):
     types = [e["type"] for e in events]
     check(not err and types[:3] == ["session", "agent_start", "turn_start"] and types[-1] == "agent_end"
           and "message_update" in types, types)
+    check(events[-1]["willRetry"] is False, "unexpected retry policy")
+    for event in events:
+        if event["type"] == "message_update":
+            check(event["assistantMessageEvent"]["partial"]["role"] == "assistant", "missing partial role")
     saved = session.read_bytes()
     check(rows(saved)[0] == events[0] and events[0]["version"] == 3 and KEY.encode() not in saved, "header")
     run(["-p", "--session", session, "next"], ["done"])
@@ -156,6 +160,9 @@ def exercise(cli, bash, server, base):
     out, err = run(["--mode", "json", *tools, "--approve-stdin", "work"],
                    [write, call("read", path="proof.txt"), edit, verify, "done"], "yes\nyes\nyes\n")
     check((root / "proof.txt").read_bytes() == b"after\n", "edit")
+    calls = [e["assistantMessageEvent"]["toolCall"] for e in rows(out)
+             if e.get("assistantMessageEvent", {}).get("type") == "toolcall_end"]
+    check(len(calls) == 4 and all(c["type"] == "toolCall" for c in calls), calls)
     completed = [e for e in rows(out) if e["type"] == "tool_execution_end"]
     check(len(completed) == 4 and all(not e["isError"] for e in completed), completed)
     check("verified" in str(server.requests[-1]["messages"][-1]), "verification result")

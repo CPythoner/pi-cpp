@@ -90,6 +90,37 @@ void setupTerminal() {
 #endif
 }
 
+void writeLine(const std::string& text) {
+#ifdef _WIN32
+    // Keep redirected streams UTF-8 without changing the user's console code page.
+    const auto handle = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if (GetConsoleMode(handle, &mode)) {
+        std::wstring wide(text.size(), L'\0');
+        if (!text.empty()) {
+            int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
+                                           static_cast<int>(text.size()), wide.data(),
+                                           static_cast<int>(wide.size()));
+            if (!size) throw std::runtime_error("invalid UTF-8 response");
+            wide.resize(static_cast<std::size_t>(size));
+        }
+        wide += L"\r\n";
+        std::size_t offset = 0;
+        while (offset < wide.size()) {
+            DWORD n = 0;
+            if (!WriteConsoleW(handle, wide.data() + offset, static_cast<DWORD>(wide.size() - offset),
+                               &n, nullptr) ||
+                !n)
+                throw std::runtime_error("cannot write console");
+            offset += n;
+        }
+        return;
+    }
+#endif
+    std::cout << text << '\n' << std::flush;
+    if (!std::cout) throw std::runtime_error("cannot write standard output");
+}
+
 int interrupted() { return status.load(); }
 
 bool terminalInput() {

@@ -17,6 +17,7 @@ struct Options {
 };
 
 void setupTerminal();
+void writeLine(const std::string& text);
 int interrupted();
 bool terminalInput();
 std::string readPrompt();
