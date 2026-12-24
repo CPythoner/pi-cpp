@@ -12,7 +12,7 @@
 4. [v0.0.2 设计](design/v0.0.2.md)：了解 Provider / SSE / differential 基座的版本实现。
 5. [v0.0.3 Agent 设计](design/v0.0.3.md)和[发布验证](closeout/v0.0.3.md)记录运行契约与验证范围。
 6. [v0.0.4 工具设计](design/v0.0.4.md)和[验收记录](closeout/v0.0.4.md)列出 SDK 工具行为和发布证据。
-7. [v0.1.0 设计](design/v0.1.0.md)说明当前系统提示词与后续 print 和会话计划。
+7. [v0.1.0 设计](design/v0.1.0.md)和[验收记录](closeout/v0.1.0.md)覆盖 print、配置、会话与 SDK 安装。
 8. 再按主题阅读 `architecture/` 与 `engineering/`。
 
 ## 2. 文档分类
@@ -58,6 +58,7 @@
 - [v0.0.2 Final Closeout](closeout/v0.0.2.md)
 - [v0.0.3 发布记录](closeout/v0.0.3.md)
 - [v0.0.4 发布记录](closeout/v0.0.4.md)
+- [v0.1.0 发布记录](closeout/v0.1.0.md)
 
 ## 3. v0.0.2 沉淀出的知识地图
 

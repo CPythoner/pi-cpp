@@ -16,7 +16,7 @@
 **唯一开发目标为 `v0.1.0` print MVP 与会话格式。** 最新发布为 [v0.0.4](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4)。
 
 1. W01–W04 已关闭，三平台各通过 31 项，固定上游差分通过 182 组。标签与发布页核对见[发布记录](closeout/v0.0.4.md)。
-2. P01、P02、S01、P03、[S02](design/v0.1.0.md#s02-本地验收记录) 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。下一步按第 9 节核对 v0.1.0 发布候选、兼容性偏差和分发物。当前尚未发布。
+2. P01、P02、S01、P03、[S02](design/v0.1.0.md#s02-本地验收记录) 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。[v0.1.0 验收记录](closeout/v0.1.0.md)列出候选、偏差与分发范围。合并和标签核对后进入 v0.1.1。
 3. 保留原工作树中的跨版本预览。v0.1.1 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
@@ -250,7 +250,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
-| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · S02 本地通过，待版本验收 |
+| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · 本地验收通过，待合并和标签核对 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |

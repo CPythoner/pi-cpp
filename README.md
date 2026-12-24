@@ -55,9 +55,17 @@ pi::coding_agent
 | v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
-| v0.1.0 | print MVP + Stable Session Wire | [开发中，已支持 print、会话存储和 SDK 安装](docs/design/v0.1.0.md) |
+| v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
+
+## 下载 v0.1.0
+
+从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
+
+- macOS arm64 包最低系统版本为 26.6，只有链接器临时签名，未经 Developer ID 签名和公证。
+- Windows x64 包使用 MSVC 19.42 Release，需对应的 Visual C++ 运行库，执行 Bash 工具还需 Git for Windows。
+- Ubuntu 24.04 x86_64 包使用 GCC 13.3 和系统 OpenSSL 3。构建 SDK 应用需安装 `libssl-dev`。
 
 ## 构建
 
@@ -67,7 +75,7 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-[本地验收步骤](docs/design/v0.0.4.md#本地验收入口)说明如何在三平台复跑 CTest，并用 `tests/reference/check_local.sh "$PI_ROOT"` 对照固定上游。
+[本地验收步骤](docs/design/v0.1.0.md#s02-本地验收记录)说明如何在三平台复跑 CTest，并用 `tests/reference/check_local.sh "$PI_ROOT"` 对照固定上游。
 
 构建完成后可检查命令行版本和帮助。
 
@@ -76,7 +84,7 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-当前开发分支的版本输出
+v0.1.0 的版本输出
 
 ```text
 picpp v0.1.0
@@ -124,7 +132,7 @@ Windows 使用对应路径，Visual Studio 多配置生成器的程序位于 `bu
 
 只用模型协议时链接 `pi::ai`，只用 Agent 运行时时链接 `pi::agent`。[外部工程示例](tests/install/consumer)展示了三个层级。[安装测试](tests/install/check.py)会移动前缀、逐个编译公开头，并在移走 CLI 后通过纯 SDK 运行完整任务。复测需安装 Python 3.9+ 和 Bash，运行 `ctest --preset release -V -R '^test_install$' --no-tests=error`。
 
-### 在 v0.1.0 开发分支选择模型
+### 选择模型
 
 将 `models.json` 放在由宿主管理的可信目录。这个目录决定把哪个环境变量发往哪个地址，应与待处理的项目分开。示例中的地址和模型 ID 仅为占位值。
 
@@ -181,7 +189,7 @@ printf '这段文字需要改写' | ./build/release/picpp -p --no-tools "。请�
 - 管道输入默认不能批准操作。自动化宿主可用 `--approve-stdin` 把 stdin 单独留给审批，提示必须通过参数传入。宿主应先检查 stderr 对应的预览，逐次返回 `yes` 或 `no`，不要把不可信文本接到审批通道。拒绝会作为工具错误发回模型。
 - 成功退出码为 0，运行错误为 1，参数错误为 2，Ctrl+C 为 130。单次工具拒绝后模型仍可继续回答，自动化验收还须检查事件中的 `tool_execution_end.isError`。见 [P03 验收范围](docs/design/v0.1.0.md#p03-命令行设计)。
 
-### 在 v0.1.0 开发分支构造系统提示词
+### 构造系统提示词
 
 已有的构造方式原样转发宿主设置的系统提示词。使用第四个参数时，SDK 根据实际注册的工具添加说明、指引、日期和工作目录。已有的非空 `config.systemPrompt` 会替代默认的工具与指引段。
 
@@ -200,7 +208,7 @@ void runTask(const std::filesystem::path& trustedRoot, pi::agent::AgentLoopConfi
 
 调用方需提前配置模型和 Provider 或 streamFn。示例显式开启了项目指引，会把可信根目录的 AGENTS.md 原文发送给模型。该选项默认关闭。仅构造提示词时可调用 [buildSystemPrompt](include/pi/coding-agent/system_prompt.hpp)，它只使用传入的工具列表。
 
-### 在 v0.1.0 开发分支保存和恢复会话
+### 保存和恢复会话
 
 把日志放在宿主管理的私有目录中。首次调用传入新路径和 `first=true`，下一轮传相同路径和 `false`。示例始终使用宿主传入的模型，只追加本轮消息。工具与审批策略每次由宿主提供。
 
