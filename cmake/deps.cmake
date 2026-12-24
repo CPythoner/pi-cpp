@@ -10,8 +10,6 @@ set(CMAKE_POLICY_VERSION_MINIMUM "3.5" CACHE STRING "")
 set(BUILD_SHARED_LIBS OFF)
 
 # 关闭依赖自带的测试与示例，避免拖慢构建
-set(FMT_TEST OFF CACHE BOOL "")
-set(FMT_DOC OFF CACHE BOOL "")
 set(DOCTEST_WITH_TESTS OFF CACHE BOOL "")
 set(DOCTEST_WITH_EXAMPLES OFF CACHE BOOL "")
 set(CPR_BUILD_TESTS OFF CACHE BOOL "")
@@ -28,10 +26,6 @@ FetchContent_Declare(json
     GIT_REPOSITORY https://github.com/nlohmann/json.git
     GIT_TAG        v3.11.3
     SYSTEM)
-FetchContent_Declare(fmt
-    GIT_REPOSITORY https://github.com/fmtlib/fmt.git
-    GIT_TAG        10.2.1
-    SYSTEM)
 FetchContent_Declare(doctest
     GIT_REPOSITORY https://github.com/doctest/doctest.git
     GIT_TAG        v2.4.12
@@ -41,4 +35,28 @@ FetchContent_Declare(cpr
     GIT_TAG        1.14.2
     SYSTEM)
 
-FetchContent_MakeAvailable(json fmt doctest cpr)
+# Keep static transport linkage independent of optional packages on the build host.
+# Local variables also override AUTO values in pre-existing build directories.
+# Seed typed cache entries before curl's pre-CMP0126 option macro sets AUTO.
+foreach(codec IN ITEMS CURL_BROTLI CURL_ZSTD)
+    set(${codec} OFF CACHE STRING "Optional curl codec")
+    set(${codec} OFF)
+endforeach()
+# curl tests these cached pkg-config results even when detection is disabled.
+set(BROTLI_FOUND OFF)
+set(ZSTD_FOUND OFF)
+set(USE_LIBIDN2 OFF)
+set(USE_NGHTTP2 OFF)
+set(CURL_USE_LIBSSH2 OFF)
+if(PROJECT_IS_TOP_LEVEL)
+    set(CURL_DISABLE_INSTALL ON)
+endif()
+
+FetchContent_MakeAvailable(json doctest cpr)
+
+# The top-level SDK controls the layout of bundled libraries and their licenses.
+if(PROJECT_IS_TOP_LEVEL)
+    foreach(dep IN ITEMS json doctest cpr)
+        set_property(DIRECTORY "${${dep}_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
+    endforeach()
+endif()

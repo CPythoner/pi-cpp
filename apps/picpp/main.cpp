@@ -1,46 +1,172 @@
+#include "cli.hpp"
 #include "version.h"
 
-#include <fmt/format.h>
-
+#include <algorithm>
 #include <iostream>
-#include <string_view>
+#include <set>
+#include <sstream>
+#include <stdexcept>
 
+namespace picpp {
 namespace {
+void help() {
+    std::cout << "picpp v" << PICPP_VERSION << R"(
+Usage:
+  picpp -p [options] [--] "prompt" ["next prompt" ...]
+  picpp --mode json [options] "prompt"
+  picpp --help | --version
 
-void printHelp(std::ostream& out) {
-    out << fmt::format("picpp v{}\n", PICPP_VERSION);
-    out << "Usage:\n"
-           "  picpp --version\n"
-           "  picpp --help\n\n"
-           "This build exposes the Agent runtime through the pi::agent SDK.\n"
-           "Interactive agent CLI is planned for v0.1.0.\n";
+  -p, --print                Print the last answer and exit
+  --mode text|json           Final text or session header and live JSONL events
+  --config-dir DIR           Trusted models.json and optional settings.json
+                             (PICPP_CONFIG_DIR or ~/.picpp)
+  --model ID                 Exact id or provider/id
+  --provider NAME            Treat --model as a literal id under NAME
+  --session FILE             Create or continue a private v3 JSONL file
+  --no-session               Use in-memory history only (default)
+  --project-instructions     Send the current directory's AGENTS.md to the model
+  -t, --tools LIST           Comma-separated read,write,edit,bash (default read)
+  --no-tools                 Disable all tools
+  --bash-path FILE           Absolute Bash executable for the bash tool
+  --approve-stdin            Reserve stdin for per-call approvals (prompts in argv)
+
+The workspace is the current directory. Piped input prefixes the first prompt.
+File changes and Bash require a separate yes on a terminal or approval stdin.
+Bash runs as your user and can access files outside the workspace.
+)";
 }
 
-} // namespace
+struct Usage : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 
-int main(int argc, char* argv[]) {
-    if (argc == 1) {
-        printHelp(std::cout);
-        return 0;
+std::vector<std::string> toolList(const std::string& text) {
+    std::vector<std::string> tools;
+    std::istringstream input(text);
+    std::string name;
+    while (std::getline(input, name, ',')) {
+        name.erase(0, name.find_first_not_of(" \t"));
+        name.erase(name.find_last_not_of(" \t") + 1);
+        if (name != "read" && name != "write" && name != "edit" && name != "bash")
+            throw Usage("expected read, write, edit or bash");
+        if (std::find(tools.begin(), tools.end(), name) != tools.end()) throw Usage("duplicate tool");
+        tools.push_back(name);
     }
+    if (tools.empty() || text.back() == ',') throw Usage("empty tool name");
+    return tools;
+}
 
-    if (argc == 2) {
-        const std::string_view argument{argv[1]};
-        if (argument == "--version") {
-            std::cout << fmt::format("picpp v{}\n", PICPP_VERSION);
+Options parse(const std::vector<std::string>& args) {
+    Options options;
+    std::set<std::string> seen;
+    bool literal = false;
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        auto arg = args[i];
+        if (literal || arg.empty() || arg.front() != '-') {
+            options.prompts.push_back(arg);
+            continue;
+        }
+        if (arg == "--") {
+            literal = true;
+            continue;
+        }
+        if (arg == "-p") arg = "--print";
+        if (arg == "-t") arg = "--tools";
+        if (!seen.insert(arg).second) throw Usage("duplicate option");
+        auto value = [&]() -> const std::string& {
+            if (++i >= args.size() || args[i].empty() || args[i].front() == '-')
+                throw Usage("missing value for " + arg);
+            return args[i];
+        };
+        if (arg == "--print") continue;
+        if (arg == "--mode") {
+            const auto& mode = value();
+            if (mode != "text" && mode != "json") throw Usage("expected --mode text or json");
+            options.json = mode == "json";
+        } else if (arg == "--model")
+            options.model = value();
+        else if (arg == "--provider")
+            options.provider = value();
+        else if (arg == "--config-dir")
+            options.config = std::filesystem::u8path(value());
+        else if (arg == "--session")
+            options.session = std::filesystem::u8path(value());
+        else if (arg == "--no-session")
+            continue;
+        else if (arg == "--project-instructions")
+            options.projectInstructions = true;
+        else if (arg == "--tools")
+            options.tools = toolList(value());
+        else if (arg == "--no-tools")
+            options.tools.clear();
+        else if (arg == "--approve-stdin")
+            options.approvalInput = true;
+        else if (arg == "--bash-path")
+            options.bash = std::filesystem::u8path(value());
+        else
+            throw Usage("unknown option");
+    }
+    if (!seen.count("--print") && !seen.count("--mode")) throw Usage("specify -p or --mode");
+    if (!options.provider.empty() && options.model.empty()) throw Usage("--provider requires --model");
+    if (seen.count("--session") && seen.count("--no-session"))
+        throw Usage("conflicting session options");
+    if (seen.count("--tools") && seen.count("--no-tools")) throw Usage("conflicting tool options");
+    if (!options.bash.empty() &&
+        (!options.bash.is_absolute() ||
+         std::find(options.tools.begin(), options.tools.end(), "bash") == options.tools.end()))
+        throw Usage("--bash-path requires an absolute path and an enabled bash tool");
+    if (!options.approvalInput && !terminalInput()) {
+        auto input = readPrompt();
+        if (!input.empty()) {
+            if (options.prompts.empty())
+                options.prompts.push_back(input);
+            else
+                options.prompts.front().insert(0, input);
+        }
+    }
+    if (options.prompts.empty()) throw Usage("missing prompt");
+    for (const auto& prompt : options.prompts)
+        if (prompt.find_first_not_of(" \t\r\n") == std::string::npos ||
+            prompt.find('\0') != std::string::npos)
+            throw Usage("expected non-empty text prompt");
+    return options;
+}
+
+int run(const std::vector<std::string>& args) {
+    try {
+        setupTerminal();
+        if (args.empty() || (args.size() == 1 && (args[0] == "--help" || args[0] == "-h"))) {
+            help();
             return 0;
         }
-        if (argument == "--help" || argument == "-h") {
-            printHelp(std::cout);
+        if (args.size() == 1 && (args[0] == "--version" || args[0] == "-v")) {
+            std::cout << "picpp v" << PICPP_VERSION << '\n';
             return 0;
         }
-
-        std::cerr << "unknown argument: " << argument << '\n';
-        printHelp(std::cerr);
+        auto options = parse(args);
+        if (options.config.empty()) options.config = defaultConfig();
+        if (interrupted()) return interrupted();
+        return runPrint(options);
+    } catch (const Usage& e) {
+        if (interrupted()) return interrupted();
+        std::cerr << "picpp: " << e.what() << ". See picpp --help.\n";
         return 2;
+    } catch (const std::exception& e) {
+        if (interrupted()) return interrupted();
+        std::cerr << "picpp: " << e.what() << '\n';
+        return 1;
     }
-
-    std::cerr << "unexpected arguments\n";
-    printHelp(std::cerr);
-    return 2;
 }
+} // namespace
+} // namespace picpp
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+    std::vector<std::string> args;
+    for (int i = 1; i < argc; ++i)
+        args.push_back(std::filesystem::path(argv[i]).u8string());
+    return picpp::run(args);
+}
+#else
+int main(int argc, char** argv) { return picpp::run({argv + 1, argv + argc}); }
+#endif

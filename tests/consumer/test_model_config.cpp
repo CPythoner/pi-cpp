@@ -1,0 +1,164 @@
+#include <pi/coding-agent/config.hpp>
+#include <pi/coding-agent/coding_agent.hpp>
+#include <doctest/doctest.h>
+
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
+
+namespace {
+using namespace pi;
+using namespace pi::coding_agent;
+using Json = nlohmann::json;
+namespace fs = std::filesystem;
+
+constexpr auto variable = "PICPP_P02_TEST_7A5790A";
+struct Fixture {
+    fs::path dir =
+        fs::temp_directory_path() /
+        ("picpp-config-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    Json provider = {{"api", "openai-completions"},
+                     {"apiKey", "$PICPP_P02_TEST_7A5790A"},
+                     {"baseUrl", "https://fixture.invalid/v1"},
+                     {"models", Json::array({Json{{"id", "group/a"}}})}};
+    Fixture() {
+        if (!fs::create_directory(dir)) throw std::runtime_error("fixture exists");
+    }
+    ~Fixture() {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+    void write(const std::string& name, const std::string& data) {
+        std::ofstream out(dir / name, std::ios::binary);
+        out.exceptions(std::ios::failbit | std::ios::badbit);
+        out << data;
+    }
+    void save() { write("models.json", Json{{"providers", {{"fixture", provider}}}}.dump()); }
+    void key(const char* value) {
+#ifdef _WIN32
+        REQUIRE(_putenv_s(variable, value) == 0);
+#else
+        REQUIRE(setenv(variable, value, 1) == 0);
+#endif
+    }
+};
+
+TEST_CASE("selection is exact; model fields override provider and defaults") {
+    Fixture f;
+    f.save();
+    const auto single = loadModelConfig(f.dir);
+    CHECK(single.model.id == "group/a");
+    CHECK(single.model.name == "group/a");
+    CHECK(single.model.api == "openai-completions");
+    CHECK(single.model.contextWindow == 128000);
+    CHECK(single.model.maxTokens == 16384);
+    CHECK(single.model.baseUrl == "https://fixture.invalid/v1");
+    CHECK(single.model.input == std::vector<ai::ModelInput>{ai::ModelInput::Text});
+    f.provider["models"].push_back({{"id", "b"},
+                                    {"name", "Example"},
+                                    {"baseUrl", "http://127.0.0.1:8080/v1"},
+                                    {"contextWindow", 9000},
+                                    {"maxTokens", 800},
+                                    {"reasoning", true},
+                                    {"input", {"text", "image"}}});
+    f.save();
+    CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+    f.write("settings.json", R"({"defaultProvider":"fixture","defaultModel":"group/a","theme":"dark"})");
+    CHECK(loadModelConfig(f.dir).model.id == "group/a");
+    auto cfg = loadModelConfig(f.dir, ModelSelection{"fixture", "b"});
+    CHECK(cfg.model.name == "Example");
+    CHECK(cfg.model.reasoning);
+    CHECK(cfg.model.input.size() == 2);
+    CHECK(cfg.model.contextWindow == 9000);
+    CHECK(cfg.model.maxTokens == 800);
+    CHECK(cfg.model.baseUrl == "http://127.0.0.1:8080/v1");
+    CHECK_THROWS_AS(loadModelConfig(f.dir, ModelSelection{"other", "b"}), std::invalid_argument);
+    CHECK_THROWS_AS(loadModelConfig(f.dir, ModelSelection{"fixture", "a"}), std::invalid_argument);
+    f.write("settings.json", R"({"defaultProvider":"fixture"})");
+    CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+}
+
+TEST_CASE("provider-less exact selections reject ambiguous model names") {
+    Fixture f;
+    f.save();
+    CHECK(loadModelConfig(f.dir, ModelSelection{"", "group/a"}).model.id == "group/a");
+    CHECK(loadModelConfig(f.dir, ModelSelection{"", "fixture/group/a"}).model.id == "group/a");
+    f.write("models.json", Json{{"providers", {{"fixture", f.provider}, {"other", f.provider}}}}.dump());
+    CHECK_THROWS_AS(loadModelConfig(f.dir, ModelSelection{"", "group/a"}), std::invalid_argument);
+    CHECK(loadModelConfig(f.dir, ModelSelection{"", "other/group/a"}).model.provider == "other");
+    f.provider["models"][0]["id"] = "fixture/group/a";
+    Fixture second;
+    f.write("models.json", Json{{"providers", {{"fixture", second.provider}, {"other", f.provider}}}}.dump());
+    CHECK_THROWS_AS(loadModelConfig(f.dir, ModelSelection{"", "fixture/group/a"}), std::invalid_argument);
+    CHECK(loadModelConfig(f.dir, ModelSelection{"other", "fixture/group/a"}).model.provider == "other");
+}
+
+TEST_CASE("invalid model config cannot fall back or disclose file contents") {
+    Fixture f;
+    SUBCASE("literal") { f.provider["apiKey"] = "synthetic-secret"; }
+    SUBCASE("command") { f.provider["apiKey"] = "!echo synthetic-secret"; }
+    SUBCASE("bare variable") { f.provider["apiKey"] = variable; }
+    SUBCASE("nested variable") { f.provider["apiKey"] = "${NAME:-synthetic-secret}"; }
+    SUBCASE("missing key") { f.provider.erase("apiKey"); }
+    SUBCASE("incompatible API") { f.provider["api"] = "other"; }
+    SUBCASE("duplicate id") { f.provider["models"].push_back({{"id", "group/a"}}); }
+    SUBCASE("bad limit") { f.provider["models"][0]["maxTokens"] = 0; }
+    SUBCASE("bad type") { f.provider["models"][0]["reasoning"] = "yes"; }
+    SUBCASE("unsupported headers") { f.provider["headers"] = {{"Authorization", "synthetic-secret"}}; }
+    SUBCASE("untrusted HTTP") { f.provider["baseUrl"] = "http://127.0.0.1.other.invalid/v1"; }
+    SUBCASE("userinfo") { f.provider["baseUrl"] = "https://synthetic-secret@fixture.invalid"; }
+    SUBCASE("invalid port") { f.provider["baseUrl"] = "https://fixture.invalid:65536"; }
+    SUBCASE("query") { f.provider["baseUrl"] = "https://fixture.invalid/v1?key=synthetic-secret"; }
+    SUBCASE("invalid input") { f.provider["models"][0]["input"] = {"audio"}; }
+    f.save();
+    try {
+        (void)loadModelConfig(f.dir);
+        FAIL("invalid config accepted");
+    } catch (const std::invalid_argument& e) {
+        CHECK(std::string(e.what()).find("synthetic-secret") == std::string::npos);
+    }
+}
+
+TEST_CASE("missing, malformed, duplicate or linked JSON files are rejected") {
+    Fixture f;
+    CHECK_THROWS(loadModelConfig(f.dir));
+    f.save();
+    f.write("settings.json",
+            R"({"defaultProvider":"other","defaultProvider":"fixture","defaultModel":"group/a"})");
+    CHECK_THROWS(loadModelConfig(f.dir));
+    f.write("settings.json", R"({"broken":"synthetic-secret")");
+    CHECK_THROWS_WITH_AS(loadModelConfig(f.dir), "Invalid settings.json", std::invalid_argument);
+    fs::create_hard_link(f.dir / "settings.json", f.dir / "linked");
+    CHECK_THROWS_AS(loadModelConfig(f.dir), agent::AgentToolError);
+}
+
+TEST_CASE("API key is resolved per request and bound to the selected target") {
+    Fixture f;
+    f.provider["apiKey"] = "${PICPP_P02_TEST_7A5790A}";
+    f.save();
+    f.key("");
+    auto cfg = loadModelConfig(f.dir);
+    CHECK_FALSE(cfg.apiKey.has_value());
+    CHECK(cfg.model.headers.empty());
+    REQUIRE(cfg.getApiKey);
+    REQUIRE(cfg.streamFn);
+    CHECK_THROWS(cfg.getApiKey("fixture"));
+    f.key("synthetic-1");
+    CHECK(cfg.getApiKey("fixture") == "synthetic-1");
+    f.key("synthetic-2");
+    CHECK(cfg.getApiKey("fixture") == "synthetic-2");
+    CHECK_THROWS(cfg.getApiKey("other"));
+    auto changed = cfg.model;
+    changed.baseUrl = "https://other.invalid/v1";
+    CHECK_THROWS(cfg.streamFn(changed, {}, {}));
+    f.key("synthetic-2\r\nHeader: value");
+    CHECK_THROWS(cfg.getApiKey("fixture"));
+    f.key("");
+    CodingAgent app(f.dir, cfg);
+    app.agent().prompt("ping").get();
+    const auto state = app.agent().state();
+    REQUIRE(state.errorMessage);
+    CHECK(state.errorMessage->find("API key") != std::string::npos);
+    CHECK(Json(state.messages).dump().find("synthetic-") == std::string::npos);
+}
+} // namespace

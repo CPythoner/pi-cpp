@@ -3,9 +3,9 @@ project(coding_agent_consumers LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Build all three independent consumers with one copy of the SDK and dependencies.
+# Build the independent consumers with one copy of the SDK and dependencies.
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../.." pi EXCLUDE_FROM_ALL)
-foreach(tool IN ITEMS read mutation bash)
+foreach(tool IN ITEMS read mutation bash prompt config session)
     if(tool STREQUAL "mutation")
         set(source_dir mutations)
     else()

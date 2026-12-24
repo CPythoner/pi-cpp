@@ -111,7 +111,8 @@ std::string httpFailureMessage(const HttpResponse& response) {
 
 void failFromResponse(
     const std::shared_ptr<OpenAIChatCompletionsDecoder>& decoder,
-    const HttpResponse& response) {
+    const HttpResponse& response,
+    bool includeDetails) {
     const bool successfulResponse = response.status >= 200 && response.status < 300;
     if (successfulResponse) {
         // pi emits start immediately after the OpenAI SDK has a successful HTTP
@@ -126,7 +127,7 @@ void failFromResponse(
     }
     if (response.errorKind == HttpErrorKind::Transport) {
         decoder->fail(
-            response.errorMessage.empty()
+            !includeDetails || response.errorMessage.empty()
                 ? "HTTP transport failed"
                 : "HTTP transport failed: " + response.errorMessage);
         return;
@@ -136,7 +137,8 @@ void failFromResponse(
         return;
     }
     if (!successfulResponse) {
-        decoder->fail(httpFailureMessage(response));
+        decoder->fail(includeDetails ? httpFailureMessage(response)
+                                     : "HTTP " + std::to_string(response.status));
         return;
     }
 
@@ -157,7 +159,8 @@ AssistantMessageEventStream OpenAIProviderCore::stream(
     const Model& model,
     const Context& context,
     const StreamOptions& options) const {
-    auto decoder = std::make_shared<OpenAIChatCompletionsDecoder>(model, nowMilliseconds());
+    auto decoder = std::make_shared<OpenAIChatCompletionsDecoder>(
+        model, nowMilliseconds(), options.includeProviderErrorDetails);
     auto output = decoder->stream();
 
     if (!transport_) {
@@ -198,6 +201,8 @@ AssistantMessageEventStream OpenAIProviderCore::stream(
                                    contextCopy,
                                    optionsCopy)
                                    .dump();
+                request.followRedirects = optionsCopy.followRedirects;
+                request.captureErrorBody = optionsCopy.includeProviderErrorDetails;
                 request.timeout = optionsCopy.timeout;
                 request.cancellation = optionsCopy.cancellation;
                 if (request.timeout && *request.timeout < request.connectTimeout) {
@@ -246,11 +251,11 @@ AssistantMessageEventStream OpenAIProviderCore::stream(
                         continue;
                     }
 
-                    failFromResponse(decoder, response);
+                    failFromResponse(decoder, response, optionsCopy.includeProviderErrorDetails);
                     return;
                 }
             } catch (const std::exception& error) {
-                decoder->fail(error.what());
+                decoder->fail(optionsCopy.includeProviderErrorDetails ? error.what() : "Provider request failed");
             } catch (...) {
                 decoder->fail("Unknown OpenAI-compatible provider failure");
             }

@@ -78,17 +78,17 @@ picpp_add_sdk_consumer_test(
 
 add_test(NAME picpp_version COMMAND $<TARGET_FILE:picpp> --version)
 set_tests_properties(picpp_version PROPERTIES
-    PASS_REGULAR_EXPRESSION "^picpp v0\\.0\\.4"
+    PASS_REGULAR_EXPRESSION "^picpp v0\\.1\\.0"
 )
 
 add_test(NAME picpp_help COMMAND $<TARGET_FILE:picpp> --help)
 set_tests_properties(picpp_help PROPERTIES
-    PASS_REGULAR_EXPRESSION "Agent runtime through the pi::agent SDK"
+    PASS_REGULAR_EXPRESSION "--mode text"
 )
 
 add_test(NAME picpp_help_default COMMAND $<TARGET_FILE:picpp>)
 set_tests_properties(picpp_help_default PROPERTIES
-    PASS_REGULAR_EXPRESSION "Interactive agent CLI is planned for v0.1.0"
+    PASS_REGULAR_EXPRESSION "picpp -p"
 )
 set_tests_properties(test_agent_tools test_agent_queue test_agent_lifecycle PROPERTIES TIMEOUT 30)
 
@@ -110,3 +110,42 @@ endif()
 picpp_add_sdk_consumer_test(test_workspace_replay
     "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_workspace_replay.cpp" pi::coding-agent)
 set_tests_properties(test_workspace_replay PROPERTIES TIMEOUT 30)
+
+picpp_add_sdk_consumer_test(test_system_prompt
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_system_prompt.cpp" pi::coding-agent)
+
+picpp_add_sdk_consumer_test(test_model_config
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_model_config.cpp" pi::coding-agent)
+
+# The real HTTP round trip needs only a local Python interpreter and loopback.
+if(PROJECT_IS_TOP_LEVEL)
+    add_executable(config_consumer reference/config/main.cpp)
+    target_link_libraries(config_consumer PRIVATE pi::coding-agent)
+    find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME test_config_http COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_config_http.py"
+            --cpp-runner $<TARGET_FILE:config_consumer>)
+        set_tests_properties(test_config_http PROPERTIES TIMEOUT 45)
+        if(NOT WIN32)
+            set(test_git_bash /bin/bash)
+        endif()
+        add_test(NAME test_print COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_print.py"
+            --cli $<TARGET_FILE:picpp> --bash "${test_git_bash}")
+        set_tests_properties(test_print PROPERTIES TIMEOUT 90)
+        add_test(NAME test_install COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/install/check.py"
+            --cmake "${CMAKE_COMMAND}" --build "${PROJECT_BINARY_DIR}" --config "$<CONFIG>"
+            --generator "${CMAKE_GENERATOR}" --platform "${CMAKE_GENERATOR_PLATFORM}"
+            --toolset "${CMAKE_GENERATOR_TOOLSET}" --compiler "${CMAKE_CXX_COMPILER}"
+            --bindir "${CMAKE_INSTALL_BINDIR}" --includedir "${CMAKE_INSTALL_INCLUDEDIR}"
+            --bash "${test_git_bash}")
+        set_tests_properties(test_install PROPERTIES TIMEOUT 240 RUN_SERIAL TRUE)
+    endif()
+endif()
+
+picpp_add_sdk_consumer_test(test_session
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_session.cpp" pi::coding-agent)
+target_compile_definitions(test_session PRIVATE
+    PI_SESSION_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/pi-v0.80.0/session/all.jsonl")

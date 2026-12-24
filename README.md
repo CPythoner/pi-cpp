@@ -55,9 +55,17 @@ pi::coding_agent
 | v0.0.2 | Provider / SSE + 真实差分测试基座 | 已发布，标签指向 `920d14c` |
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
-| v0.1.0 | print MVP + Stable Session Wire | 待开始 |
+| v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
+
+## 下载 v0.1.0
+
+从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
+
+- macOS arm64 包最低系统版本为 26.6，只有链接器临时签名，未经 Developer ID 签名和公证。
+- Windows x64 包使用 MSVC 19.42 Release，需对应的 Visual C++ 运行库，执行 Bash 工具还需 Git for Windows。
+- Ubuntu 24.04 x86_64 包使用 GCC 13.3 和系统 OpenSSL 3。构建 SDK 应用需安装 `libssl-dev`。
 
 ## 构建
 
@@ -67,7 +75,7 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-[本地验收步骤](docs/design/v0.0.4.md#本地验收入口)说明如何在三平台复跑 CTest，并用 `tests/reference/check_local.sh "$PI_ROOT"` 对照固定上游。
+[本地验收步骤](docs/design/v0.1.0.md#s02-本地验收记录)说明如何在三平台复跑 CTest，并用 `tests/reference/check_local.sh "$PI_ROOT"` 对照固定上游。
 
 构建完成后可检查命令行版本和帮助。
 
@@ -76,13 +84,160 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-本版命令行输出
+v0.1.0 的版本输出
 
 ```text
-picpp v0.0.4
+picpp v0.1.0
 ```
 
 [CodingAgent](include/pi/coding-agent/coding_agent.hpp) 接收工作区和 AgentLoopConfig，默认增加只读文本工具。独立使用 [createReadTool](include/pi/coding-agent/tools.hpp) 时链接 `pi::coding-agent`。参见[独立调用与审批示例](tests/consumer/test_coding_agent_sdk.cpp)。写入、编辑和 Bash 分别由宿主显式启用。
+
+### 安装并在独立工程中使用 SDK
+
+构建 Release 后，将 SDK 和 CLI 安装到独立前缀。Windows 多配置生成器同样指定 `--config Release`。
+
+```bash
+cmake --install build/release --config Release --prefix "$HOME/picpp-sdk"
+```
+
+在另一个空目录中创建以下两个文件。`CMakeLists.txt` 只需要声明实际使用的层级。目标会传递 C++17、公开头和静态链接依赖。
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(example LANGUAGES CXX)
+find_package(picpp 0.1 CONFIG REQUIRED)
+add_executable(example main.cpp)
+target_link_libraries(example PRIVATE pi::coding-agent)
+```
+
+`main.cpp` 生成一个内存中的 v3 会话头，无需模型凭据。
+
+```cpp
+#include <pi/coding-agent/session.hpp>
+#include <iostream>
+
+int main() {
+    const auto header = pi::coding_agent::makeSessionHeader(".", "demo");
+    std::cout << header.wire.dump() << '\n';
+}
+```
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/picpp-sdk"
+cmake --build build --config Release
+./build/example
+```
+
+Windows 使用对应路径，Visual Studio 多配置生成器的程序位于 `build/Release/example.exe`。可以将整个安装目录移动到其他位置，再将 `CMAKE_PREFIX_PATH` 指向新前缀。请保留私有静态库和第三方头文件，选择与宿主平台、架构、编译器和运行库匹配的构建。Linux 构建及消费时需要 OpenSSL 开发包，例如 Ubuntu 的 `libssl-dev`。macOS 和 Windows 默认使用系统 TLS。
+
+只用模型协议时链接 `pi::ai`，只用 Agent 运行时时链接 `pi::agent`。[外部工程示例](tests/install/consumer)展示了三个层级。[安装测试](tests/install/check.py)会移动前缀、逐个编译公开头，并在移走 CLI 后通过纯 SDK 运行完整任务。复测需安装 Python 3.9+ 和 Bash，运行 `ctest --preset release -V -R '^test_install$' --no-tests=error`。
+
+### 选择模型
+
+将 `models.json` 放在由宿主管理的可信目录。这个目录决定把哪个环境变量发往哪个地址，应与待处理的项目分开。示例中的地址和模型 ID 仅为占位值。
+
+```json
+{
+  "providers": {
+    "team": {
+      "api": "openai-completions",
+      "baseUrl": "https://example.invalid/v1",
+      "apiKey": "$TEAM_API_KEY",
+      "models": [
+        {"id": "group/primary", "name": "Primary"},
+        {"id": "group/fast", "contextWindow": 32768, "maxTokens": 2048}
+      ]
+    }
+  }
+}
+```
+
+可在同一目录增加 `settings.json` 指定默认项。
+
+```json
+{"defaultProvider": "team", "defaultModel": "group/primary"}
+```
+
+```cpp
+#include <pi/coding-agent/config.hpp>
+
+pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfig, bool fast) {
+    using namespace pi::coding_agent;
+    if (fast) return loadModelConfig(trustedConfig, ModelSelection{"team", "group/fast"});
+    return loadModelConfig(trustedConfig);
+}
+```
+
+将返回值传给下方的 `runTask`。显式选择优先于默认项。两者都缺失时，目录中必须只有一个模型。密钥字段仅接受 `$NAME` 或 `${NAME}`，每次请求从当前进程环境读取。请勿将密钥写进配置、请求地址或提示词。配置入口仅支持 OpenAI-compatible 的 `openai-completions`，要求 HTTPS，本机回环地址可用 HTTP。模型级地址可覆盖提供方地址，使用同一个提供方凭据，请检查两者。请求不跟随重定向。详细限制见 [P02 配置契约](docs/design/v0.1.0.md#p02-实现契约)。
+
+### 运行 print 命令行
+
+按上面的示例把模型配置放在用户目录的 `.picpp` 中，将地址和模型换成实际值，并在环境中设置 `TEAM_API_KEY`。也可以用 `PICPP_CONFIG_DIR` 指向其他可信目录，或用优先级最高的 `--config-dir DIR`。当前目录就是工作区。以下命令从仓库根目录运行，Windows 使用 `build/release/picpp.exe`。
+
+```bash
+./build/release/picpp -p "阅读 README.md，概括构建步骤"
+./build/release/picpp --mode json --model team/group/fast "列出项目依赖"
+printf '这段文字需要改写' | ./build/release/picpp -p --no-tools "。请改成书面语。"
+./build/release/picpp -p --session "$HOME/.picpp/demo.jsonl" "整理当前任务"
+./build/release/picpp -p --session "$HOME/.picpp/demo.jsonl" "继续上次任务"
+./build/release/picpp -p --tools read,edit,write,bash "修复失败的测试并运行验证"
+```
+
+- `--model` 精确匹配唯一 ID 或 `provider/id`。重名时用 `--provider team --model group/fast`。多个提示依次发送，管道输入去掉首尾空白后直接拼在首条提示前。以短横线开头的提示放在 `--` 后面。默认仅输出最后一轮的文本，`--mode json` 先写 v3 会话头，再逐行输出实时事件。诊断和审批发往 stderr。
+- 默认会话只保留在内存中。指定 `--session FILE` 后在已有的私有目录中新建或恢复日志，每轮追加新消息。恢复时按本次配置选模型。日志、事件、输入和工具结果可能包含敏感内容，请保护好明文文件。只有加上 `--project-instructions` 才自动读取根目录 AGENTS.md。
+- 默认只开放 read。`--tools` 指定完整工具列表，`--no-tools` 全部关闭。终端逐次显示文件差异或完整命令，输入一行 `yes` 仅批准本次调用。Bash 以当前用户身份运行，可访问工作区外的文件和网络。可用 `--bash-path` 指定可信 Bash 的绝对路径。
+- 管道输入默认不能批准操作。自动化宿主可用 `--approve-stdin` 把 stdin 单独留给审批，提示必须通过参数传入。宿主应先检查 stderr 对应的预览，逐次返回 `yes` 或 `no`，不要把不可信文本接到审批通道。拒绝会作为工具错误发回模型。
+- 成功退出码为 0，运行错误为 1，参数错误为 2，Ctrl+C 为 130。单次工具拒绝后模型仍可继续回答，自动化验收还须检查事件中的 `tool_execution_end.isError`。见 [P03 验收范围](docs/design/v0.1.0.md#p03-命令行设计)。
+
+### 构造系统提示词
+
+已有的构造方式原样转发宿主设置的系统提示词。使用第四个参数时，SDK 根据实际注册的工具添加说明、指引、日期和工作目录。已有的非空 `config.systemPrompt` 会替代默认的工具与指引段。
+
+```cpp
+#include <pi/coding-agent/coding_agent.hpp>
+#include <utility>
+
+void runTask(const std::filesystem::path& trustedRoot, pi::agent::AgentLoopConfig config) {
+    pi::coding_agent::SystemPromptOptions prompt;
+    prompt.loadProjectInstructions = true;
+    prompt.guidelines = {"Summarize the files you inspected."};
+    pi::coding_agent::CodingAgent app(trustedRoot, std::move(config), {}, prompt);
+    app.agent().prompt("Inspect the project layout").get();
+}
+```
+
+调用方需提前配置模型和 Provider 或 streamFn。示例显式开启了项目指引，会把可信根目录的 AGENTS.md 原文发送给模型。该选项默认关闭。仅构造提示词时可调用 [buildSystemPrompt](include/pi/coding-agent/system_prompt.hpp)，它只使用传入的工具列表。
+
+### 保存和恢复会话
+
+把日志放在宿主管理的私有目录中。首次调用传入新路径和 `first=true`，下一轮传相同路径和 `false`。示例始终使用宿主传入的模型，只追加本轮消息。工具与审批策略每次由宿主提供。
+
+```cpp
+#include <pi/coding-agent/coding_agent.hpp>
+#include <pi/coding-agent/session.hpp>
+#include <utility>
+
+void runTurn(const std::filesystem::path& root, const std::filesystem::path& file,
+             pi::agent::AgentLoopConfig config, bool first, std::string prompt) {
+    using namespace pi::coding_agent;
+    auto store = first ? SessionStore::create(file, root, "demo") : SessionStore::open(file, root);
+    auto history = store.document().context();
+    auto previous = history.messages.size();
+    pi::agent::AgentOptions options;
+    options.initialMessages = std::move(history.messages);
+    config.convertToLlm = sessionToLlm;
+    store.appendModelChange(config.model);
+    CodingAgent app(root, std::move(config), std::move(options));
+    app.agent().prompt(std::move(prompt)).get();
+    const auto state = app.agent().state();
+    for (std::size_t i = previous; i < state.messages.size(); ++i)
+        store.appendMessage(state.messages[i]);
+}
+```
+
+[SessionStore](include/pi/coding-agent/session.hpp) 使用 pi v3 JSONL。已有文件不覆盖，工作区不一致或日志已被其他写入者修改时拒绝写入。每次追加单独刷新，多条记录不构成事务。旧版私有日志须另存。用 `parseSession(text)` 可离线检查其他平台的日志，`skippedLines` 列出跳过的坏行。会话以明文保存，工具输出和用户输入可能包含敏感信息。详见 [S01 边界](docs/design/v0.1.0.md#s01-设计与验收边界)。
+
+### 注册需要审批的工具
 
 在创建 CodingAgent 前，向已有的 AgentLoopConfig 注册所需工具。下面的函数要求宿主提供逐次审批实现。
 
@@ -116,7 +271,7 @@ void enableBash(pi::agent::AgentLoopConfig& config,
 
 默认超时上限 10 秒。POSIX 使用 `/bin/bash`，Windows 使用 Git for Windows 的 Bash。非标准安装时将 `options.shellPath` 设为可信的绝对路径，例如 Git 安装目录中的 `usr/bin/bash.exe`。参见[调用契约](docs/design/v0.0.4.md#调用契约)和[四工具调用示例](tests/reference/bash/main.cpp)。示例只允许内置测试命令，生产宿主需自行接入逐次审批。
 
-从 `v0.0.3` 起，SDK 提供 Agent 主循环与工具调度。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。命令行仍只提供版本和帮助，交互式 Agent 与 print 入口留在后续版本。
+从 `v0.0.3` 起，SDK 提供 Agent 主循环与工具调度。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。当前命令行支持单次任务。交互式 REPL 留在 v0.1.1。
 
 ## 本地要求
 
@@ -124,4 +279,4 @@ void enableBash(pi::agent::AgentLoopConfig& config,
 - 支持 C++17 的编译器（GCC / Clang / MSVC）
 - 运行 Shell 测试需要 Bash。Windows 配置测试时需安装 Git for Windows，CMake 会在 Git 安装目录查找 Bash。
 
-当前通过 CMake FetchContent 拉取 nlohmann/json、fmt、doctest 与 CPR；CPR/libcurl 只作为 `pi::ai` 的 private HTTP 实现依赖，不进入 public SDK API。
+当前通过 CMake FetchContent 拉取 nlohmann/json、doctest 与 CPR。CPR/libcurl 只作为 `pi::ai` 的 private HTTP 实现依赖，不进入 public SDK API。

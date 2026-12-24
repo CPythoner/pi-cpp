@@ -208,3 +208,13 @@ workflow verifies:
 ```text
 checked-in agent-traces fixture == fresh exact pi v0.80.0 == current pi-cpp
 ```
+
+## Session wire (v0.1.0)
+
+`session/all.jsonl` is a hand-built v3 fixture with all nine entry kinds,
+extension fields, a compaction and two leaves. Run
+`tests/reference/check_local.sh "$PI_ROOT"` to compare the records to both
+pi readers and the active branch to pi's buildSessionContext and convertToLlm.
+The runner also exchanges fresh files with pi's SessionManager, appending in
+both directions. The extension field on the first user message is compared
+in the stored record only. Damaged input is for inspection only.

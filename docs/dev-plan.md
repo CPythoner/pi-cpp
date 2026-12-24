@@ -11,13 +11,13 @@
 
 ---
 
-## 0. 当前执行顺序（2026-12-24）
+## 0. 当前执行顺序（2026-12-25）
 
-**唯一开发目标为 `v0.0.4` 编程工具，W01–W04 已通过本地测试验收，下一项是核对合并与发布。** 上一版为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
+**唯一开发目标为 `v0.1.0` print MVP 与会话格式。** 最新发布为 [v0.0.4](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4)。
 
-1. R02 和 A08 已关闭。三平台与上游差分通过，主干和附注标签核验见[发布记录](closeout/v0.0.3.md)。
-2. [v0.0.4 设计](design/v0.0.4.md)对应的[本地验收](closeout/v0.0.4.md)已完成。macOS、原生 Windows、Windows 宿主的 Ubuntu QEMU 各通过 31 项，固定上游差分通过 182 组。发布时按第 9 节核对版本与标签。
-3. 保留原工作树中的跨版本预览。v0.1.0 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
+1. W01–W04 已关闭，三平台各通过 31 项，固定上游差分通过 182 组。标签与发布页核对见[发布记录](closeout/v0.0.4.md)。
+2. P01、P02、S01、P03、[S02](design/v0.1.0.md#s02-本地验收记录) 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。[v0.1.0 验收记录](closeout/v0.1.0.md)列出候选、偏差与分发范围。合并和标签核对后进入 v0.1.1。
+3. 保留原工作树中的跨版本预览。v0.1.1 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
 勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
@@ -179,11 +179,11 @@ pi_coding_agent PUBLIC/INTERFACE pi::agent
 picpp           PRIVATE pi::coding-agent
 ```
 
-SDK public include 只允许：
+SDK 公开头使用以下路径。安装时另在 `pi::ai` 上传递固定版本 JSON 的头文件目录 `${CMAKE_INSTALL_INCLUDEDIR}/picpp/vendor`。
 
 ```cmake
 $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-$<INSTALL_INTERFACE:include>
+$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 ```
 
 `src/` 只能 PRIVATE 使用。
@@ -218,13 +218,16 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 | 能力 | v1.0 目标 | 里程碑 | 现状与证据范围 |
 |---|---|---| --- |
-| ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate | Partial · build-tree 消费已测，未冻结 |
-| agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 计划完成主干 | Partial · 独立 Agent consumer 已通过，未冻结 |
-| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · CodingAgent 与四个工厂已通过独立 C++ consumer 验证，未冻结 |
+| ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate | Partial · 构建树和安装树均已独立链接，未冻结 |
+| agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 计划完成主干 | Partial · 构建树和安装树的独立 Agent consumer 已通过，未冻结 |
+| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · 构建树及[安装树独立任务](design/v0.1.0.md#s02-本地验收记录)已通过，未冻结 |
 | Message / Event wire | Compatible | v0.0.2 起 differential gate | Partial · 仅对通过差分的三条 L1、十五条 Agent 轨迹承诺对应字段 |
 | Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
 | read/write/edit/bash | Compatible | v0.0.4 | Partial · 读取 107 组、写入编辑 42 组、Bash 15 组对照通过。[验证范围](closeout/v0.0.4.md)限文本、精确替换和选定命令输出 |
-| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · 自有 JSONL v1，无树和压缩 |
+| System prompt | Compatible | v0.1.0 | Partial · 69 组对照通过，仅显式加载工作区根指引，省略上游文档导航和全局扫描 |
+| 配置与模型选择 | Compatible | v0.1.0 | Partial · 自定义 openai-completions，20 组上游对照，7 组回环测试。仅支持环境变量引用 |
+| print CLI | Compatible | v0.1.0 | Partial · [9 组真实 CLI 对照与进程回归](design/v0.1.0.md#p03-本地验收记录)。精确模型选择，显式存盘，文件变更和 Bash 逐次审批 |
+| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · v3 九类记录、追加、末条父链与已有摘要通过[本地验收](design/v0.1.0.md#s01-本地验收记录)。选支和自动压缩未开放 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
 | RPC | Compatible 或文档化 Partial | v0.2.1 | Planned |
@@ -246,8 +249,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W04 本地验收通过 |
-| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
+| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · 本地验收通过，待合并和标签核对 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
@@ -383,27 +386,27 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **W04** 三平台回放同一 write 调用的拒绝、取消、过期、批准和再次拒绝。Windows 实机另验目录联接、只读属性和审批期间属性变化。
 - [x] **W04** [独立 C++ consumer](../tests/reference/bash/main.cpp) 只链接 `pi::coding-agent`，完成 write → read → edit → bash verify。
 - [x] **W04 本地验收** 同一候选源码的三平台 CTest 和固定上游差分通过。
-- [ ] **发布** 核对合并、版本说明、标签和 Release。
+- [x] **发布** PR #3 合入 `08728ee`，远端附注标签与 Release 已核对。
 
 ---
 
 ### v0.1.0 — print MVP + Stable Session Wire
 
-关联任务　S01–S02。未到本版本前保持冻结。
+关联任务　[P01、配置、S01–S02 与 print 设计](design/v0.1.0.md)。
 
-当前具备本地会话 JSONL 写入和恢复。完整上游 wire、树和压缩尚未验收。
+原工作树的私有 JSONL 预览独立保留。本版本从已发布的 v0.0.4 开始，已接入提示词、模型配置、v3 会话存储、print 命令行与 SDK 安装导出。
 
 **目标阶段为能用。**
 
-- [ ] **未开始** system prompt：tools/guidelines/AGENTS.md/cwd/date。
-- [ ] **部分** settings/custom OpenAI-compatible models/API key env。
-- [ ] **未开始** 完整 SessionHeader / SessionEntry wire union：message、thinking_level_change、model_change、compaction、branch_summary、custom、custom_message、label、session_info。
-- [ ] **未开始** 尚未开放行为的 entry 至少 parse/preserve/dump。
-- [ ] **部分** append-only JSONL storage。
-- [ ] **未开始** `picpp -p` / `--model` / JSON event mode。
-- [ ] **未开始** `install(TARGETS ...)` / headers / export targets。
-- [ ] **未开始** `picppConfig.cmake`。
-- [ ] **未开始** install-tree clean consumer tests。
+- [x] **P01 本地通过** 系统提示词覆盖工具、指引、根目录 AGENTS.md、目录和日期。见[对照范围](design/v0.1.0.md#p01-上游对照与复测)。
+- [x] **P02 本地通过** 从可信目录加载 settings 和自定义 OpenAI-compatible 模型，按请求读取环境变量凭据。见[验收记录](design/v0.1.0.md#p02-本地验收记录)。
+- [x] **S01 本地通过** 完整 SessionHeader / SessionEntry wire union：message、thinking_level_change、model_change、compaction、branch_summary、custom、custom_message、label、session_info。
+- [x] **S01 本地通过** 尚未开放行为的 entry 支持 parse/preserve/dump，保留嵌套未知字段。
+- [x] **S01 本地通过** append-only JSONL storage。拒绝私有 v1，恢复历史不重放工具。见[验收记录](design/v0.1.0.md#s01-本地验收记录)。
+- [x] **P03 本地通过** `picpp -p` / `--model` / JSON event mode。见[本地验收记录](design/v0.1.0.md#p03-本地验收记录)。
+- [x] **S02 本地通过** 安装 CLI、三层 SDK 静态库和 17 个公开头文件，导出三个公开目标。
+- [x] **S02 本地通过** `picppConfig.cmake` 与版本文件支持移动前缀、版本匹配及重复查找。
+- [x] **S02 本地通过** 独立工程从安装树构建，移走 CLI 后由 SDK 执行等价任务。见[三平台验收记录与桌面边界](design/v0.1.0.md#s02-本地验收记录)。
 
 **验收：** CLI 可端到端改文件跑测试；外部 C++ consumer 不使用 CLI 也可完成等价流程。
 

@@ -35,6 +35,7 @@ public:
         HttpChunkHandler onChunk) override {
         cpr::Session session;
         session.SetUrl(cpr::Url{request.url});
+        if (!request.followRedirects) session.SetRedirect(cpr::Redirect{false});
 
         cpr::Header headers;
         for (const auto& [name, value] : request.headers) {
@@ -73,11 +74,11 @@ public:
             }});
 
         session.SetWriteCallback(cpr::WriteCallback{
-            [&currentStatus, &consumerAborted, &errorBody, &onChunk](
+            [&currentStatus, &consumerAborted, &errorBody, &onChunk, captureErrorBody = request.captureErrorBody](
                 std::string_view data,
                 std::intptr_t) {
                 if (currentStatus != 0 && (currentStatus < 200 || currentStatus >= 300)) {
-                    errorBody.append(data.data(), data.size());
+                    if (captureErrorBody) errorBody.append(data.data(), data.size());
                     return true;
                 }
 

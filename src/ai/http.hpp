@@ -29,6 +29,8 @@ struct HttpRequest {
     std::int32_t lowSpeedLimitBytesPerSecond = 1;
     std::chrono::seconds lowSpeedTime{30};
     std::shared_ptr<CancellationToken> cancellation;
+    bool followRedirects = true;
+    bool captureErrorBody = true;
 };
 
 struct HttpResponse {

@@ -1,0 +1,44 @@
+#include <pi/coding-agent/session.hpp>
+
+#include <fstream>
+#include <iostream>
+
+using namespace pi::coding_agent;
+using Json = nlohmann::json;
+
+int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "write") {
+        auto store = SessionStore::create("cpp.jsonl", ".", "s01-cpp");
+        store.appendMessage(pi::ai::UserMessage{"你好", 1});
+        pi::ai::AssistantMessage reply;
+        reply.provider = "fixture";
+        reply.api = "openai-completions";
+        reply.model = "sample";
+        reply.content = {pi::ai::TextContent{"ok", {}}};
+        reply.timestamp = 2;
+        store.appendMessage(reply);
+        store.append({{"type", "session_info"}, {"name", "test"}});
+        return 0;
+    }
+    if (argc == 3 && std::string(argv[1]) == "append") {
+        auto store = SessionStore::open(argv[2], ".");
+        store.appendMessage(pi::ai::UserMessage{"next", 3});
+        return 0;
+    }
+    Json files;
+    std::cin >> files;
+    for (const auto& file : files) {
+        std::ifstream input(file.get<std::string>(), std::ios::binary);
+        auto doc = parseSession({std::istreambuf_iterator<char>(input), {}});
+        Json out{{"jsonl", doc.dump()}};
+        if (doc.skippedLines.empty()) {
+            auto context = doc.context();
+            out["thinkingLevel"] = context.thinkingLevel;
+            out["model"] = nullptr;
+            if (context.model)
+                out["model"] = {{"provider", context.model->provider}, {"modelId", context.model->model}};
+            out["llm"] = sessionToLlm(context.messages);
+        }
+        std::cout << out.dump() << '\n';
+    }
+}

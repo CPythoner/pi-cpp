@@ -1,0 +1,313 @@
+#include <pi/coding-agent/session.hpp>
+#include "session_file.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <ctime>
+#include <iomanip>
+#include <locale>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace pi::coding_agent {
+namespace {
+using Json = nlohmann::json;
+using Kind = SessionEntryKind;
+namespace fs = std::filesystem;
+
+void require(bool valid) {
+    if (!valid) throw std::runtime_error("invalid session record");
+}
+
+std::string field(const Json& row, const char* key) { return row.at(key).get<std::string>(); }
+
+void optionalString(const Json& row, const char* key) {
+    require(!row.contains(key) || row.at(key).is_string());
+}
+
+std::string formatTime(std::time_t seconds, int millis) {
+    std::tm tm{};
+#ifdef _WIN32
+    require(gmtime_s(&tm, &seconds) == 0);
+#else
+    require(gmtime_r(&seconds, &tm) != nullptr);
+#endif
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%S.") << std::setfill('0') << std::setw(3) << millis
+        << 'Z';
+    return out.str();
+}
+
+std::string now() {
+    using namespace std::chrono;
+    auto ms = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    return formatTime(static_cast<std::time_t>(ms / 1000), static_cast<int>(ms % 1000));
+}
+
+std::int64_t timestamp(const Json& row) {
+    auto value = field(row, "timestamp");
+    require(value.size() == 24);
+    std::istringstream input(value);
+    input.imbue(std::locale::classic());
+    std::tm tm{};
+    int ms = 0;
+    input >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%S.") >> ms;
+    require(!input.fail() && ms >= 0 && ms <= 999);
+#ifdef _WIN32
+    auto seconds = _mkgmtime(&tm);
+#else
+    auto seconds = timegm(&tm);
+#endif
+    require(seconds >= 0 && formatTime(seconds, ms) == value);
+    return static_cast<std::int64_t>(seconds) * 1000 + ms;
+}
+
+void validateHeader(const Json& row) {
+    require(row.at("type") == "session" && row.at("version").is_number_integer() &&
+            row.at("version") == 3);
+    const auto id = field(row, "id");
+    constexpr auto alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    require(!id.empty() && id.find_first_of(alnum) == 0 && id.find_last_of(alnum) == id.size() - 1 &&
+            id.find_first_not_of(std::string(alnum) + "._-") == std::string::npos);
+    require(!field(row, "cwd").empty());
+    optionalString(row, "parentSession");
+    timestamp(row);
+}
+
+void validateContent(const Json& content) {
+    if (content.is_string()) return;
+    require(content.is_array());
+    for (const auto& block : content) {
+        const auto& type = block.at("type");
+        if (type == "text")
+            require(block.at("text").is_string());
+        else
+            require(type == "image" && block.at("mimeType").is_string() && block.at("data").is_string());
+    }
+}
+
+Kind validatePayload(const Json& row) {
+    const auto type = field(row, "type");
+    if (type == "message") {
+        const auto& m = row.at("message");
+        const auto role = field(m, "role");
+        require(m.at("timestamp").is_number_integer());
+        if (role == "user" || role == "custom") validateContent(m.at("content"));
+        if (role == "assistant") {
+            require(m.at("content").is_array() && m.at("provider").is_string() &&
+                    m.at("model").is_string());
+        }
+        if (role == "toolResult") {
+            require(m.at("toolCallId").is_string() && m.at("toolName").is_string() &&
+                    m.at("isError").is_boolean() && m.at("content").is_array());
+            validateContent(m.at("content"));
+        }
+        if (role == "bashExecution") require(m.at("command").is_string() && m.at("output").is_string());
+        // Defer projection of extension roles until context() is requested.
+        return Kind::Message;
+    }
+    if (type == "thinking_level_change") {
+        require(row.at("thinkingLevel").is_string());
+        return Kind::ThinkingLevelChange;
+    }
+    if (type == "model_change") {
+        require(!field(row, "provider").empty() && !field(row, "modelId").empty());
+        return Kind::ModelChange;
+    }
+    if (type == "branch_summary" || type == "compaction") {
+        require(row.at("summary").is_string() &&
+                (!row.contains("fromHook") || row.at("fromHook").is_boolean()));
+        if (type == "branch_summary") {
+            require(row.at("fromId").is_string());
+            return Kind::BranchSummary;
+        }
+        require(row.at("firstKeptEntryId").is_string() && row.at("tokensBefore").is_number_integer() &&
+                row.at("tokensBefore") >= 0);
+        return Kind::Compaction;
+    }
+    if (type == "custom" || type == "custom_message") {
+        require(row.at("customType").is_string());
+        if (type == "custom") return Kind::Custom;
+        validateContent(row.at("content"));
+        require(row.at("display").is_boolean());
+        return Kind::CustomMessage;
+    }
+    if (type == "label") {
+        require(row.at("targetId").is_string());
+        optionalString(row, "label");
+        return Kind::Label;
+    }
+    require(type == "session_info");
+    optionalString(row, "name");
+    return Kind::SessionInfo;
+}
+
+void checkWriteFields(const Json& value, int depth = 0) {
+    require(depth <= 128);
+    require(!value.is_binary() && !value.is_discarded() &&
+            (!value.is_number_float() || std::isfinite(value.get<double>())));
+    if (value.is_object()) {
+        for (const auto& item : value.items()) {
+            std::string key;
+            for (char c : item.key()) {
+                if (c == '_' || c == '-') continue;
+                key += c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+            }
+            if (key == "token" || key == "apikey" || key == "authorization" || key == "headers" ||
+                key == "accesstoken" || key == "refreshtoken" || key == "password" || key == "xapikey" ||
+                key == "proxyauthorization")
+                throw std::runtime_error("credential field in session payload");
+            checkWriteFields(item.value(), depth + 1);
+        }
+    } else if (value.is_array()) {
+        for (const auto& child : value)
+            checkWriteFields(child, depth + 1);
+    }
+}
+
+std::string newId(const std::vector<SessionEntry>& entries) {
+    std::random_device rng;
+    for (;;) {
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::hex << std::setw(8) << std::setfill('0') << static_cast<std::uint32_t>(rng());
+        auto id = out.str();
+        if (std::none_of(entries.begin(), entries.end(),
+                         [&](const auto& e) { return e.wire.at("id") == id; }))
+            return id;
+    }
+}
+
+fs::path root(const fs::path& workspace) {
+    auto path = fs::canonical(workspace);
+    require(fs::is_directory(path));
+    return path;
+}
+
+fs::path location(const fs::path& path) {
+    require(!path.filename().empty() &&
+            path.native().find(fs::path::value_type{}) == fs::path::string_type::npos);
+    return fs::absolute(path);
+}
+} // namespace
+
+SessionDocument parseSession(const std::string& jsonl) {
+    if (jsonl.size() > detail::maxSessionBytes) throw std::runtime_error("session exceeds 32 MiB");
+    SessionDocument doc;
+    std::unordered_set<std::string> ids;
+    std::size_t line = 0;
+    std::istringstream input(jsonl);
+    std::string text;
+    while (std::getline(input, text)) {
+        ++line;
+        if (text.find_first_not_of(" \t\r") == std::string::npos) continue;
+        try {
+            require(text.find('\0') == std::string::npos);
+            auto row = Json::parse(
+                text,
+                [](int depth, Json::parse_event_t, Json&) {
+                    require(depth <= 128);
+                    return true;
+                },
+                false);
+            if (doc.header.wire.is_null()) {
+                validateHeader(row);
+                doc.header.wire = std::move(row);
+            } else if (row.is_discarded()) {
+                doc.skippedLines.push_back(line);
+            } else {
+                const auto ms = timestamp(row);
+                auto id = field(row, "id");
+                const auto& parent = row.at("parentId");
+                require(parent.is_null() || ids.count(parent.get<std::string>()) != 0);
+                require(!id.empty() && ids.insert(id).second);
+                auto kind = validatePayload(row);
+                doc.entries.push_back({kind, std::move(row), ms});
+            }
+        } catch (const std::exception&) {
+            throw std::runtime_error(std::string(doc.header.wire.is_null() ? "expected v3 session header"
+                                                                           : "invalid session entry") +
+                                     " at line " + std::to_string(line));
+        }
+    }
+    if (doc.header.wire.is_null()) throw std::runtime_error("missing session header");
+    return doc;
+}
+
+std::string SessionDocument::dump() const {
+    std::string text = header.wire.dump() + "\n";
+    for (const auto& entry : entries)
+        text += entry.wire.dump() + "\n";
+    return text;
+}
+
+SessionStore::SessionStore(fs::path file, std::string bytes)
+    : file_(std::move(file)), bytes_(std::move(bytes)), document_(parseSession(bytes_)) {}
+
+SessionHeader makeSessionHeader(const fs::path& workspace, const std::string& id) {
+    Json header = {{"type", "session"},
+                   {"version", 3},
+                   {"id", id},
+                   {"cwd", root(workspace).u8string()},
+                   {"timestamp", now()}};
+    validateHeader(header);
+    return {std::move(header)};
+}
+
+SessionStore SessionStore::create(const fs::path& file, const fs::path& workspace,
+                                  const std::string& id) {
+    auto header = makeSessionHeader(workspace, id);
+    SessionStore store(location(file), header.wire.dump() + "\n");
+    detail::writeSessionFile(store.file_, {}, store.bytes_);
+    return store;
+}
+
+SessionStore SessionStore::open(const fs::path& file, const fs::path& workspace) {
+    auto path = location(file);
+    SessionStore store(path, detail::readSessionFile(path));
+    if (fs::u8path(field(store.document_.header.wire, "cwd")) != root(workspace))
+        throw std::runtime_error("session belongs to another workspace");
+    return store;
+}
+
+std::string SessionStore::append(Json payload) {
+    require(!bytes_.empty());
+    if (!document_.skippedLines.empty()) throw std::runtime_error("cannot append to damaged session");
+    require(!payload.contains("id") && !payload.contains("parentId") && !payload.contains("timestamp"));
+    Kind kind;
+    try {
+        kind = validatePayload(payload);
+        if (kind == Kind::Message && payload.at("message").at("role") == "assistant")
+            payload.at("message").erase("diagnostics");
+        checkWriteFields(payload);
+    } catch (const Json::exception&) {
+        throw std::runtime_error("invalid session payload");
+    }
+    auto& entries = document_.entries;
+    auto id = newId(entries);
+    payload["id"] = id;
+    payload["parentId"] = entries.empty() ? Json(nullptr) : entries.back().wire.at("id");
+    payload["timestamp"] = now();
+    const auto ms = timestamp(payload);
+    auto suffix = payload.dump() + "\n";
+    if (bytes_.back() != '\n') suffix.insert(0, 1, '\n');
+    detail::writeSessionFile(file_, bytes_, suffix);
+    bytes_ += suffix;
+    entries.push_back({kind, std::move(payload), ms});
+    return id;
+}
+
+std::string SessionStore::appendMessage(const agent::AgentMessage& message) {
+    require(!std::holds_alternative<agent::CompactionSummaryMessage>(message) &&
+            !std::holds_alternative<agent::BranchSummaryMessage>(message));
+    return append({{"type", "message"}, {"message", message}});
+}
+
+std::string SessionStore::appendModelChange(const ai::Model& model) {
+    return append({{"type", "model_change"}, {"provider", model.provider}, {"modelId", model.id}});
+}
+} // namespace pi::coding_agent

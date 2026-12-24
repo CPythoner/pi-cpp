@@ -1,6 +1,7 @@
 #pragma once
 
 #include <pi/agent/agent.hpp>
+#include <pi/coding-agent/system_prompt.hpp>
 
 #include <filesystem>
 
@@ -12,6 +13,11 @@ class CodingAgent {
 public:
     CodingAgent(const std::filesystem::path& workspace, agent::AgentLoopConfig config,
                 agent::AgentOptions options = {});
+
+    // Explicitly build a system prompt after registering read. The original
+    // constructor above continues to forward config.systemPrompt unchanged.
+    CodingAgent(const std::filesystem::path& workspace, agent::AgentLoopConfig config,
+                agent::AgentOptions options, const SystemPromptOptions& prompt);
 
     agent::Agent& agent() noexcept { return runtime_; }
     const agent::Agent& agent() const noexcept { return runtime_; }

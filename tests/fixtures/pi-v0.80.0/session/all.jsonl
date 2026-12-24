@@ -1,0 +1,12 @@
+{"type":"session","version":3,"id":"s01","cwd":"/fixture","timestamp":"2026-12-24T00:00:00.000Z","parentSession":"/prior.jsonl","future":123}
+{"type":"message","message":{"role":"user","content":"hello","timestamp":1,"extra":"保留"},"id":"00000001","parentId":null,"timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true}}
+{"type":"model_change","provider":"picpp-fixture","modelId":"group/one","id":"00000002","parentId":"00000001","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true}}
+{"type":"thinking_level_change","thinkingLevel":"medium","id":"00000003","parentId":"00000002","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true}}
+{"type":"custom","customType":"sample","data":{"unrecognized":1},"id":"00000004","parentId":"00000003","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true}}
+{"type":"custom_message","customType":"sample","content":"测试","display":true,"id":"00000005","parentId":"00000004","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true},"details":{"x":1}}
+{"type":"label","targetId":"00000001","label":"point","id":"00000006","parentId":"00000005","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true}}
+{"type":"branch_summary","fromId":"00000001","summary":"branch","id":"00000007","parentId":"00000006","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true},"fromHook":true}
+{"type":"compaction","summary":"summary","tokensBefore":100,"firstKeptEntryId":"00000002","id":"00000008","parentId":"00000007","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true},"details":{"items":[1,2]}}
+{"type":"session_info","name":"demo","id":"00000009","parentId":"00000008","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true}}
+{"type":"message","message":{"role":"user","content":"sibling","timestamp":2},"id":"0000000a","parentId":"00000001","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true}}
+{"type":"message","message":{"role":"user","content":"继续","timestamp":3},"id":"0000000b","parentId":"00000009","timestamp":"2026-12-24T00:00:00.000Z","extra":{"future":true}}
