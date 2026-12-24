@@ -66,6 +66,15 @@ def exercise(runner, server, work):
         check(result.returncode == (1 if path == "unknown" else 0), f"{path}: unexpected exit")
         data = json.loads(result.stdout)
         check(expected in data["error"], f"{path}: unexpected error")
+        session = work / "request.jsonl"
+        if path == "unknown":
+            check(not session.exists(), "unexpected session for unknown model")
+        else:
+            raw = session.read_bytes()
+            session.unlink()
+            check(KEY.encode() not in raw and b"Authorization" not in raw, "credential in session")
+            rows = [json.loads(line) for line in raw.splitlines()]
+            check(rows[1]["modelId"] == model and len(rows) == 2 + len(data["messages"]), "session incomplete")
         if path == "ok":
             check(not data["error"] and "pong" in json.dumps(data["messages"]), "missing completion")
         if path in ("unknown", "missing"):

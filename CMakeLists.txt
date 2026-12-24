@@ -65,6 +65,9 @@ target_link_libraries(pi_agent PUBLIC pi::ai Threads::Threads)
 add_library(pi_coding_agent STATIC
     src/coding-agent/coding_agent.cpp
     src/coding-agent/config.cpp
+    src/coding-agent/session.cpp
+    src/coding-agent/session_file.cpp
+    src/coding-agent/session_context.cpp
     src/coding-agent/system_prompt.cpp
     src/coding-agent/bash.cpp
     src/coding-agent/workspace.cpp

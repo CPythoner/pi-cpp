@@ -1,3 +1,4 @@
+#include <pi/coding-agent/session.hpp>
 #include <pi/coding-agent/config.hpp>
 #include <pi/coding-agent/coding_agent.hpp>
 
@@ -37,6 +38,10 @@ int main(int argc, char** argv) {
         app.agent().subscribe([&](const auto& event) { events.push_back(event); });
         app.agent().prompt("ping").get();
         const auto state = app.agent().state();
+        auto store = SessionStore::create("request.jsonl", ".", "http");
+        store.appendModelChange(cfg.model);
+        for (const auto& message : state.messages)
+            store.appendMessage(message);
         std::cout << Json{{"events", events},
                           {"messages", state.messages},
                           {"error", state.errorMessage.value_or("")}}

@@ -129,3 +129,8 @@ if(PROJECT_IS_TOP_LEVEL)
         set_tests_properties(test_config_http PROPERTIES TIMEOUT 45)
     endif()
 endif()
+
+picpp_add_sdk_consumer_test(test_session
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_session.cpp" pi::coding-agent)
+target_compile_definitions(test_session PRIVATE
+    PI_SESSION_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/pi-v0.80.0/session/all.jsonl")
