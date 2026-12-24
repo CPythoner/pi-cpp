@@ -91,3 +91,7 @@ set_tests_properties(picpp_help_default PROPERTIES
     PASS_REGULAR_EXPRESSION "Interactive agent CLI is planned for v0.1.0"
 )
 set_tests_properties(test_agent_tools test_agent_queue test_agent_lifecycle PROPERTIES TIMEOUT 30)
+
+picpp_add_sdk_consumer_test(test_file_mutations
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_file_mutations.cpp" pi::coding-agent)
+set_tests_properties(test_file_mutations PROPERTIES TIMEOUT 30)

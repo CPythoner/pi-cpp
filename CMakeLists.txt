@@ -66,6 +66,8 @@ add_library(pi_coding_agent STATIC
     src/coding-agent/coding_agent.cpp
     src/coding-agent/workspace.cpp
     src/coding-agent/read.cpp
+    src/coding-agent/mutation.cpp
+    src/coding-agent/mutation_queue.cpp
 )
 add_library(pi::coding-agent ALIAS pi_coding_agent)
 target_include_directories(pi_coding_agent

@@ -2,6 +2,8 @@
 
 #include <pi/agent/tool.hpp>
 #include <filesystem>
+#include <functional>
+#include <optional>
 
 namespace pi::coding_agent {
 
@@ -10,6 +12,10 @@ class Workspace {
 public:
     explicit Workspace(const std::filesystem::path& root);
     std::string readText(const std::string& path, const ai::CancellationToken& signal) const;
+
+    // Plan and approve the exact replacement while holding this path's slot.
+    using Plan = std::function<std::string(const std::optional<std::string>&)>;
+    void mutate(const std::string& path, const ai::CancellationToken& signal, const Plan& plan) const;
 
 private:
     struct Root;
