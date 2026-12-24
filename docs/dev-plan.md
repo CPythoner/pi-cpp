@@ -13,11 +13,11 @@
 
 ## 0. 当前执行顺序（2026-12-24）
 
-**唯一开发目标为 `v0.0.3` Agent 主循环，当前推进 A08 候选验收。** 独立候选 `4049f9c` 构建号为 `v0.0.3`。最新发布标签仍为 `v0.0.2`。跨版本预览保留在原工作树，以下预览状态按[审计快照](audit/2026-12-24-version-alignment.md)记录。
+**唯一开发目标为 `v0.0.4` 编程工具，W01–W04 已通过本地测试验收，下一项是核对合并与发布。** 上一版为 [v0.0.3](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3)。
 
-1. R02 已关闭。按[上版标签规则](closeout/v0.0.2.md)核对本地和 origin 的 `v0.0.2`，解引用后均为 `920d14c`。
-2. 按 [v0.0.3 设计](design/v0.0.3.md)核对 [A01–A08 候选验收](closeout/v0.0.3.md)。保持候选范围，继续核对三平台 CI、Compatibility、合并点和标签。
-3. `v0.0.4` 起均未启动正式开发。保留现有本地预览，只在各自版本重新评估、移入和验收。禁止用集成预览替代前序里程碑，禁止把 Qt 引入 pi-cpp。
+1. R02 和 A08 已关闭。三平台与上游差分通过，主干和附注标签核验见[发布记录](closeout/v0.0.3.md)。
+2. [v0.0.4 设计](design/v0.0.4.md)对应的[本地验收](closeout/v0.0.4.md)已完成。macOS、原生 Windows、Windows 宿主的 Ubuntu QEMU 各通过 31 项，固定上游差分通过 182 组。发布时按第 9 节核对版本与标签。
+3. 保留原工作树中的跨版本预览。v0.1.0 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
 勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
@@ -220,10 +220,10 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 |---|---|---| --- |
 | ai public SDK | Stable / Compatible | v0.0.1 建边界；v0.3.0 freeze candidate | Partial · build-tree 消费已测，未冻结 |
 | agent public SDK | Stable / Compatible | v0.0.1 建类型边界；v0.0.3 计划完成主干 | Partial · 独立 Agent consumer 已通过，未冻结 |
-| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · 预览接口，缺正式 facade |
+| coding-agent public SDK | Stable / Compatible | v0.0.1 建 target；v0.0.4 起填充 | Partial · CodingAgent 与四个工厂已通过独立 C++ consumer 验证，未冻结 |
 | Message / Event wire | Compatible | v0.0.2 起 differential gate | Partial · 仅对通过差分的三条 L1、十五条 Agent 轨迹承诺对应字段 |
 | Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
-| read/write/edit/bash | Compatible | v0.0.4 | Partial · POSIX 工作区预览 |
+| read/write/edit/bash | Compatible | v0.0.4 | Partial · 读取 107 组、写入编辑 42 组、Bash 15 组对照通过。[验证范围](closeout/v0.0.4.md)限文本、精确替换和选定命令输出 |
 | Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · 自有 JSONL v1，无树和压缩 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
@@ -245,8 +245,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 |---|---|---|---| --- |
 | `v0.0.1` | 地基 | **骨架 + 核心类型 + SDK 边界** | 三层 target/public include；message/event JSON；三平台骨架 | 已发布 · 标签已核对 |
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
-| `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | **当前** · A01–A07 候选通过，A08 发布未完成 |
-| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 冻结预览 · W01–W04 |
+| `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
+| `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | **当前** · W04 本地验收通过 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 冻结预览 · 仅私有会话格式 S01–S02 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
@@ -360,7 +360,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **A05** 覆盖外部销毁、监听器内释放最后一个所有者、流和工具中止后同实例恢复、监听器异常与新请求。
 - [x] **A06** 明确支持的 Schema 子集。未知约束、深度超限与无效正则拒绝执行。覆盖未使用分支、Unicode 长度及按调用 ID 回填错误。
 - [x] **A07** ScriptedProvider、FakeTool、独立 `test_agent_sdk` 及其余两层 consumer 均可构建运行。
-- [ ] **A08** 候选验收记录已建立。仍待托管 CI、Compatibility、合并点和最终标签复核。未进入下一版。
+- [x] **A08** PR #2 和主干 CI 与 Compatibility 通过，v0.0.3 附注标签指向合并点 `fa2b241`，正式版已发布。
 
 **验收重点：** 多条 steer/followUp、不丢消息、工具顺序、取消、错误恢复与 pi 一致。
 
@@ -368,23 +368,22 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.0.4 — coding-agent 工具四件套
 
-关联任务　W01–W04。未到本版本前保持冻结。
+关联任务　[W01–W04 设计](design/v0.0.4.md)与[验收记录](closeout/v0.0.4.md)。本版验收范围为公开 SDK。独立桌面和终端预览保留在原工作树。
 
-本机 POSIX 预览已接入 read、write、edit、bash、find 和 grep，复用桌面和终端的审批与结果处理。见预览工作树中的 `docs/design/workspace-preview.md`。版本清单仍按完整跨平台要求验收。
+**目标**　在 Agent SDK 上提供可审批的项目读取、修改和命令验证能力。
 
-**目标：** 在 agent SDK 上建立 coding domain SDK，真正能修改项目。
-
-- [ ] **未开始** `<pi/coding-agent/coding_agent.hpp>` facade。
-- [ ] **未开始** `<pi/coding-agent/tools.hpp>` tool registry/factory。
-- [ ] **部分** read：范围/行号/截断/二进制策略。
-- [ ] **部分** write：整文件/父目录。
-- [ ] **部分** edit：唯一匹配、行尾保持、失败上下文、diff。
-- [ ] **部分** bash：reproc++、timeout/cancel、POSIX process group、Windows Job Object。
-- [ ] **未开始** file mutation queue。
-- [ ] **部分** beforeToolCall / afterToolCall hook。
-- [ ] **部分** schema validation 错误转 ToolResult。
-
-**验收：** 纯 C++ consumer 只链接 `pi::coding-agent` 完成 `read → edit → bash verify`。
+- [x] **W01** `<pi/coding-agent/coding_agent.hpp>` 提供 CodingAgent，默认只添加 read。
+- [x] **W01** `<pi/coding-agent/tools.hpp>` 提供 createReadTool、createWriteTool、createEditTool 和 createBashTool。
+- [x] **W01 文本子集** read 范围、行号、完整行截断、二进制拒绝。
+- [x] **W01 文本子集** write 创建父目录、新建与整文件替换，须显式注册和逐次审批。
+- [x] **W01 精确编辑** edit 唯一匹配、原文多区块替换、行尾与 BOM、失败上下文和显示差异。
+- [x] **W02** 同路径队列、并发双写、审批后版本变化和拒绝时零写入。见[文件发布边界](design/v0.0.4.md#文件发布边界)。
+- [x] **W03** 已评估 reproc++。验证 Bash 逐次审批、超时、取消、输出截断、POSIX 进程组和 Windows Job Object 清理。
+- [x] **W04** 四工具通过脚本模型验证 beforeToolCall 和 afterToolCall。缺少必填参数时保留原调用 ID，返回错误 ToolResult。
+- [x] **W04** 三平台回放同一 write 调用的拒绝、取消、过期、批准和再次拒绝。Windows 实机另验目录联接、只读属性和审批期间属性变化。
+- [x] **W04** [独立 C++ consumer](../tests/reference/bash/main.cpp) 只链接 `pi::coding-agent`，完成 write → read → edit → bash verify。
+- [x] **W04 本地验收** 同一候选源码的三平台 CTest 和固定上游差分通过。
+- [ ] **发布** 核对合并、版本说明、标签和 Release。
 
 ---
 
@@ -619,7 +618,7 @@ v0.3.0 后新增主功能默认进入 post-v1 backlog。
 | Cancellation deadlock/UAF | 高 | v0.0.2 在 HTTP 前完成锁外 callback 与 race tests |
 | Session wire 反复迁移 | 高 | v0.1.0 一次稳定完整计划内 SessionEntry union |
 | steering/followUp 丢消息 | 高 | deque + QueueMode + 多消息 differential |
-| Windows terminal/process 差异 | 高 | 三平台 CI + Job Object + TUI spike |
+| Windows terminal/process 差异 | 高 | 本地三平台测试 + Job Object + TUI spike |
 | Provider server fragmentation | 中 | compat flags 数据驱动；只承诺实测范围 |
 | FTXUI CJK/IME | 中 | go/no-go spike + REPL fallback |
 | Extensions 范围膨胀 | 中 | v0.2.2 冻结最小 protocol v1 |
@@ -636,13 +635,13 @@ v0.3.0 后新增主功能默认进入 post-v1 backlog。
 3. **设计先行**：写 `docs/design/vX.Y.Z.md`。
 4. **TDD 拆解**：兼容任务优先写 fixture/differential red test；SDK API 优先写 consumer compile test。
 5. **实现**：核心能力进入 SDK；CLI/TUI 只做 adapter/render/input。
-6. **验收**：unit + consumer + FakeProvider + differential + 三平台 CI。
+6. **验收**：本地运行 unit、consumer、FakeProvider 与固定上游 differential。macOS、原生 Windows 和 Windows 宿主上的 Ubuntu x86_64 QEMU 虚拟机使用同一候选源码执行 CTest，记录提交、归档摘要和结果。自 v0.0.4 起，本地测试通过即可完成测试验收，无需托管 CI。
 7. **回顾**：记录 API 变化、偏差、Compatibility Matrix。
 8. **closeout**：README / CHANGELOG / docs / tag 一致。
 
 ### 9.1 版本纪律
 
-- 主干始终应可构建，CI 红优先处理。
+- 主干始终应可构建，优先修复本地回归失败。
 - 已发布 tag 不回退上版功能。
 - `v0.3.0` 起冻结主功能面。
 - `v0.3.x` 只做稳定化。

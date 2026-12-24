@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [v0.0.4] - 2026-12-24
+
+### Coding Agent SDK
+
+- 新增默认只读的工作区入口 `CodingAgent` 和 `createReadTool`，支持 UTF-8 文本范围、截断和续读。详见[工具设计与验证范围](docs/design/v0.0.4.md)。
+- 新增需显式审批的 `createWriteTool` 和 `createEditTool`。同路径按进入队列的顺序生成预览与提交，支持创建父目录、精确多区块替换、审批失效检查和同目录替换。
+- 新增显式审批的 `createBashTool`。支持超时、取消、合并输出、尾部截断及 POSIX 进程组和 Windows Job Object 清理。默认不注册 Shell。批准的命令以当前用户权限运行，可访问工作区外的文件与网络。
+- macOS、原生 Windows、Windows 宿主的 Ubuntu QEMU 各通过 31 项测试，本地上游对照通过 182 组。详见[验收记录与已知限制](docs/closeout/v0.0.4.md)。
+
 ## [v0.0.3] - 2026-12-24
 
 ### Agent SDK

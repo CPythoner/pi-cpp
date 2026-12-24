@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(picpp VERSION 0.0.3 LANGUAGES CXX)
+project(picpp VERSION 0.0.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,13 +62,25 @@ find_package(Threads REQUIRED)
 target_link_libraries(pi_agent PUBLIC pi::ai Threads::Threads)
 
 # coding-agent SDK：v0.0.4 起加入 coding tools；v0.0.1 已冻结依赖与 public include 边界。
-add_library(pi_coding_agent INTERFACE)
+add_library(pi_coding_agent STATIC
+    src/coding-agent/coding_agent.cpp
+    src/coding-agent/bash.cpp
+    src/coding-agent/workspace.cpp
+    src/coding-agent/read.cpp
+    src/coding-agent/mutation.cpp
+    src/coding-agent/mutation_queue.cpp
+)
+if(WIN32)
+    target_sources(pi_coding_agent PRIVATE src/coding-agent/bash_windows.cpp)
+else()
+    target_sources(pi_coding_agent PRIVATE src/coding-agent/bash_posix.cpp)
+endif()
 add_library(pi::coding-agent ALIAS pi_coding_agent)
 target_include_directories(pi_coding_agent
-    INTERFACE
+    PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
 )
-target_link_libraries(pi_coding_agent INTERFACE pi::agent)
+target_link_libraries(pi_coding_agent PUBLIC pi::agent)
 
 add_executable(picpp apps/picpp/main.cpp)
 target_include_directories(picpp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
