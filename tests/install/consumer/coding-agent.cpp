@@ -43,6 +43,9 @@ int main(int argc, char** argv) {
     if (!found->forkBefore(id, "child").document().context().messages.empty()) return 1;
     if (autoCompactionAction(found->document(), cfg.model, AutoCompactionPhase::BeforePrompt)
         != AutoCompactionAction::None) return 1;
+    const auto stats = getSessionStats(state, &*found);
+    if (stats.sessionId != "consumer" || stats.totalMessages != state.messages.size() ||
+        !stats.contextUsage || !stats.contextUsage->tokens || stats.toolCalls == 0) return 1;
     auto plan = prepareCompaction(found->document(), 1);
     if (!plan || plan->firstKeptEntryId.empty()) return 1;
     auto branch = *found;

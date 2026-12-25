@@ -51,6 +51,11 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False, au
         check(b"/exit" in expect("> "), "help")
         send("/model")
         check(b"local/default" in expect("> "), "model")
+        send("/session")
+        info = expect("> ")
+        check(b"Context:" in info and b"Tokens:" in info and KEY.encode() not in info, info)
+        send("/session extra")
+        check(b"Unknown" in expect("> "), "session takes no arguments")
         send("/unknown")
         check(b"Unknown" in expect("> "), "unknown command")
         if color:
@@ -63,6 +68,9 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False, au
             msg = expect("> ")
             check(b"read" in msg and b"done" in msg and b"verified" in msg, msg)
             check(len(users(server.requests[1])) == 2, "lost history")
+            send("/session")
+            info = expect("> ")
+            check(b"tool results 1" in info and b"Tool calls: 1" in info and b"estimated" in info, info)
             server.release.clear()
             send("slow")
             check(server.started.wait(5), "no hanging request")
@@ -131,7 +139,13 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False, au
 
             issue("/compact", "Nothing to compact")
             issue("first turn", "alpha")
+            send("/session")
+            info = expect("> ")
+            check(b"Tokens: 1050 (input 850, output 50, cache read 100, cache write 50)" in info and
+                  b"Recorded cost: $0.00215" in info and b"Context: 1050 / 128000 (0.82%)" in info, info)
+            check(len(server.requests) == 1, "stats called provider")
             issue("/model local/group/fast", "Model: local/group/fast")
+            issue("/session", "Recorded cost: $0.00215")
             issue("/model missing", "Error")
             issue("/model unavailable/offline", "Missing API key")
             issue("/new extra", "Unknown")
@@ -255,9 +269,11 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False, au
                   row["parentId"] == keep == row["firstKeptEntryId"] and row["tokensBefore"] >= 20000 and
                   KEY.encode() not in after, "bad compaction record")
             count = len(server.requests)
+            issue("/session", "Context: unknown / 128000")
             issue("/compact", "Already compacted")
             check(len(server.requests) == count and child.read_bytes() == after, "duplicate compaction")
             issue("continue compacted", "compacted reply")
+            issue("/session", "Context: 313 / 128000")
             context = str(server.requests[-1]["messages"])
             check("old summary" in context and "turn summary" in context and "large-reply" in context and
                   "right answer" not in context and "very long turn" not in context, "wrong compacted state")
@@ -317,11 +333,14 @@ def run(cli, server, base):
         config["providers"]["unavailable"] = dict(config["providers"]["local"],
                                                    models=[{"id": "offline"}], apiKey="$PICPP_ABSENT")
         env.pop("PICPP_ABSENT", None)
+        config["providers"]["local"]["models"][0]["cost"] = dict(input=2, output=4, cacheRead=1, cacheWrite=3)
         models.write_text(json.dumps(config))
-        server.script = ["alpha", "beta", "gamma", "delta", "branched", "right answer",
+        priced = {"content": "alpha", "_usage": {"prompt_tokens": 1000, "completion_tokens": 50,
+                  "prompt_tokens_details": {"cached_tokens": 100, "cache_write_tokens": 50}}}
+        server.script = [priced, "beta", "gamma", "delta", "branched", "right answer",
                          "reject", "wait", "brief note", "after summary", "after revisit",
                          "large-reply" + "x" * 80000, "reject", "wait", "old summary", "turn summary",
-                         "compacted reply", "restored", "epsilon", "zeta"]
+                         {"content": "compacted reply", "_input": 313}, "restored", "epsilon", "zeta"]
         terminal(cli, server, root, dict(env, TERM="dumb"), False, commands=True)
         source = root / "auto-source.jsonl"
         server.script = ["old-answer", "kept-tail" + "x" * 80000]

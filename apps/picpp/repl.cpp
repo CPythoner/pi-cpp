@@ -48,11 +48,13 @@ std::optional<ReplInput> Repl::next() const {
                 return ReplInput{Kind::Summarize, arg.substr(0, split)};
         }
         if (arg.empty()) {
+            if (cmd == "/session") return ReplInput{Kind::Session, {}};
             if (cmd == "/tree") return ReplInput{Kind::Tree, {}};
             if (cmd == "/exit") return {};
             if (cmd == "/clear" || cmd == "/new") return ReplInput{Kind::New, {}};
             if (cmd == "/help") {
                 writeLine("/model [ID]   Show or switch model (keeps history)\n"
+                          "/session      Show active messages, tokens, recorded cost and context usage\n"
                           "/new, /clear  Start fresh in memory; unsaved history is discarded\n"
                           "/save [FILE]  Save and keep appending; never overwrite a file\n"
                           "/tree         List entry IDs and labels (* marks the current leaf)\n"

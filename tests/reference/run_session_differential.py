@@ -209,6 +209,40 @@ def main():
         if len(actions) != len(tasks) or actions != expected_actions:
             raise RuntimeError(f"automatic decisions: C++ {actions!r} != pi {expected_actions!r}")
         print(f"PASS automatic: {len(tasks)} threshold and overflow decisions")
+        # Only provide a state snapshot; run both actual AgentSession statistics methods.
+        cases_by_name = {name: entries for name, entries, _ in compaction_cases(cpp_prefix)}
+        stats_cases = [(k, cases_by_name[k], 128000) for k in
+                       ("short", "exact", "sibling", "measured", "ignore-errors", "image", "tool-result")]
+        priced = dict(reply["message"]["usage"], input=8, output=9, cacheRead=4, cacheWrite=2,
+                      totalTokens=111, cost=dict(reply["message"]["usage"]["cost"], total=0.125))
+        charged = dict(reply, message=dict(reply["message"], usage=priced))
+        current = [header, user, charged]
+        prior = cases_by_name["already"][-1]
+        checkpoint = current + [prior]
+        new = dict(charged, id="new", parentId=prior["id"])
+        zero = dict(reply, id="empty", parentId=prior["id"])
+        aborted = dict(new, message=dict(new["message"], stopReason="aborted"))
+        stats_cases += [
+            ("empty", [header], 100), ("no-window", current, 0), ("over", current, 100),
+            ("retained", checkpoint, 100), ("zero-usage", checkpoint + [zero], 100),
+            ("aborted", checkpoint + [aborted], 100), ("refreshed", checkpoint + [new], 200),
+            ("discarded-branch", current + [dict(charged, id="alt", parentId=user["id"])], 200),
+            ("fallback", current + [dict(new, parentId=reply["id"], message=dict(
+                new["message"], model="another", usage=dict(priced, totalTokens=0)))], 100),
+        ]
+        tasks = []
+        for name, entries, window in stats_cases:
+            path = cwd / f"stats-{name}.jsonl"
+            path.write_bytes("".join(json.dumps(entry) + "\n" for entry in entries).encode())
+            tasks.append(dict(file=str(path), window=window))
+        stats = run([cpp, "stats"], tasks)
+        reference = run([*ts, "stats"], tasks)
+        if len(stats) != len(tasks) or len(reference) != len(tasks):
+            raise RuntimeError("missing statistics")
+        for task, actual, expected in zip(tasks, stats, reference):
+            if actual != expected:
+                raise RuntimeError(f"{task['file']}: C++ {actual!r} != pi {expected!r}")
+        print(f"PASS stats: {len(tasks)} active session totals and context windows")
         print(f"PASS session: {len(files)} wire cases, {len(files) - 1} contexts and trees")
 
 

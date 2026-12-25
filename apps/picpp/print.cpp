@@ -8,8 +8,11 @@
 #include <algorithm>
 #include <chrono>
 #include <future>
+#include <iomanip>
+#include <locale>
 #include <memory>
 #include <random>
+#include <sstream>
 #include <stdexcept>
 
 namespace picpp {
@@ -151,6 +154,38 @@ bool runSummary(Work work) {
     if (interrupted()) return false;
     task.get();
     return true;
+}
+
+void showSession(const SessionStats& stats, const ai::Model& model) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << "Session: " << (stats.sessionId.empty() ? "disabled" : terminalText(stats.sessionId))
+        << "\nFile: " << (stats.sessionFile.empty() ? "in memory" : terminalText(stats.sessionFile.u8string()))
+        << "\nModel: " << terminalText(model.provider + "/" + model.id)
+        << "\nMessages: " << stats.totalMessages << " (user " << stats.userMessages
+        << ", assistant " << stats.assistantMessages << ", tool results " << stats.toolResults << ")"
+        << "\nTool calls: " << stats.toolCalls
+        << "\nTokens: " << stats.tokens.total << " (input " << stats.tokens.input
+        << ", output " << stats.tokens.output << ", cache read " << stats.tokens.cacheRead
+        << ", cache write " << stats.tokens.cacheWrite << ")"
+        << "\nRecorded cost: ";
+    if (stats.cost > 0)
+        out << "$" << std::setprecision(9) << stats.cost;
+    else
+        out << "zero or unavailable";
+    out << "\nContext: ";
+    if (const auto& ctx = stats.contextUsage) {
+        if (ctx->tokens) {
+            out << *ctx->tokens << " / " << ctx->contextWindow << " ("
+                << std::fixed << std::setprecision(2) << *ctx->percent << "%)";
+            if (ctx->estimated) out << " estimated";
+        } else {
+            out << "unknown / " << ctx->contextWindow << " (awaiting usage after compaction)";
+        }
+    } else {
+        out << "unknown window";
+    }
+    writeLine(out.str());
 }
 
 void showTree(const SessionDocument& doc) {
@@ -299,6 +334,8 @@ int runSession(const Options& options) {
 
     auto command = [&](const ReplInput& line) {
         using Kind = ReplInput::Kind;
+        if (line.kind == Kind::Session)
+            return showSession(getSessionStats(runtime->state(), store ? &*store : nullptr), cfg.model);
         if (line.kind == Kind::Compact || line.kind == Kind::Navigate || line.kind == Kind::Summarize) {
             if (!store) throw std::runtime_error("session commands disabled by --no-session");
             if (line.kind == Kind::Compact) {

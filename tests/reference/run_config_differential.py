@@ -24,7 +24,8 @@ def scenarios():
             provider["api"] = "openai-completions"
         if metadata:
             target.update(name="示例", contextWindow=8192, maxTokens=1024,
-                          reasoning=True, input=["text", "image"])
+                          reasoning=True, input=["text", "image"],
+                          cost=dict(input=2.5, output=7, cacheRead=0.25, cacheWrite=0))
         doc = {"providers": {"picpp-fixture": provider}}
         settings = {"defaultProvider": "picpp-fixture", "defaultModel": "two" if cli else "group/one"}
         yield doc, settings, ["picpp-fixture", "group/one"] if cli else [], False

@@ -27,6 +27,29 @@ int main(int argc, char** argv) {
     }
     Json files;
     std::cin >> files;
+    if (argc == 2 && std::string(argv[1]) == "stats") {
+        for (const auto& item : files) {
+            const auto store = SessionStore::open(item.at("file").get<std::string>(), ".");
+            pi::agent::AgentState state;
+            state.messages = store.document().context().messages;
+            state.model.contextWindow = item.at("window").get<std::int64_t>();
+            const auto stats = getSessionStats(state, &store);
+            const auto& t = stats.tokens;
+            Json result{{"sessionId", stats.sessionId}, {"sessionFile", stats.sessionFile.u8string()},
+                        {"userMessages", stats.userMessages}, {"assistantMessages", stats.assistantMessages},
+                        {"toolCalls", stats.toolCalls}, {"toolResults", stats.toolResults},
+                        {"totalMessages", stats.totalMessages}, {"cost", stats.cost},
+                        {"tokens", {{"input", t.input}, {"output", t.output}, {"cacheRead", t.cacheRead},
+                                    {"cacheWrite", t.cacheWrite}, {"total", t.total}}}};
+            if (const auto& ctx = stats.contextUsage) {
+                result["contextUsage"] = {{"contextWindow", ctx->contextWindow},
+                                          {"tokens", ctx->tokens ? Json(*ctx->tokens) : Json(nullptr)},
+                                          {"percent", ctx->percent ? Json(*ctx->percent) : Json(nullptr)}};
+            }
+            std::cout << result.dump() << '\n';
+        }
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "auto") {
         pi::ai::Model model;
         model.provider = "fixture";

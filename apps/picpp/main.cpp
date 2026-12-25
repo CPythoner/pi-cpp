@@ -35,7 +35,7 @@ Usage:
   --bash-path FILE           Absolute Bash executable for the bash tool
   --approve-stdin            Reserve stdin for per-call approvals (prompts in argv)
 
-Interactive commands: /help, /model [ID], /new, /clear, /save [FILE], /tree [ID [--summarize]], /fork ID, /compact [FOCUS], /exit.
+Interactive commands: /help, /model [ID], /session, /new, /clear, /save [FILE], /tree [ID [--summarize]], /fork ID, /compact [FOCUS], /exit.
 Ctrl+C cancels the current turn.
 The workspace is the current directory. Piped input prefixes the first prompt.
 File changes and Bash require a separate yes on a terminal or approval stdin.

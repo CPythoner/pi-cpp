@@ -1,4 +1,5 @@
 #include "summary_support.hpp"
+#include "usage.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -9,63 +10,9 @@ namespace {
 using Json = nlohmann::json;
 using Kind = SessionEntryKind;
 
-// JavaScript string.length counts UTF-16 code units. Parsed JSON strings are valid UTF-8.
-std::size_t units(const std::string& text) {
-    std::size_t n = 0;
-    for (unsigned char c : text) {
-        if ((c & 0xc0) != 0x80) ++n;
-        if (c >= 0xf0) ++n;
-    }
-    return n;
-}
-
-std::size_t lengthOf(const Json& value) {
-    return units(value.get_ref<const std::string&>());
-}
-
-std::size_t estimate(const SessionEntry& entry) {
-    const auto& row = entry.wire;
-    if (entry.kind == Kind::Compaction || entry.kind == Kind::BranchSummary)
-        return (lengthOf(row.at("summary")) + 3) / 4;
-    if (entry.kind != Kind::Message && entry.kind != Kind::CustomMessage) return 0;
-    const auto& msg = entry.kind == Kind::Message ? row.at("message") : row;
-    if (msg.value("role", "") == "bashExecution")
-        return (lengthOf(msg.at("command")) + lengthOf(msg.at("output")) + 3) / 4;
-    if (!msg.contains("content")) return 0;
-    const auto& content = msg.at("content");
-    if (content.is_string()) return (lengthOf(content) + 3) / 4;
-    std::size_t chars = 0;
-    for (const auto& block : content) {
-        const auto& type = block.at("type");
-        if (type == "text") chars += lengthOf(block.at("text"));
-        if (type == "image") chars += 4800;
-        if (type == "thinking") chars += lengthOf(block.at("thinking"));
-        if (type == "toolCall")
-            chars += lengthOf(block.at("name")) + units(block.at("arguments").dump());
-    }
-    return (chars + 3) / 4;
-}
-
-std::int64_t add(std::int64_t a, std::int64_t b) {
-    if (b < 0 || b > std::numeric_limits<std::int64_t>::max() - a)
-        throw std::runtime_error("invalid session token count");
-    return a + b;
-}
-
-std::int64_t usage(const SessionEntry& entry) {
-    if (entry.kind != Kind::Message) return 0;
-    const auto& msg = entry.wire.at("message");
-    const auto stop = msg.value("stopReason", "");
-    if (msg.at("role") != "assistant" || stop == "error" || stop == "aborted" ||
-        !msg.contains("usage") || !msg.at("usage").is_object()) return 0;
-    const auto& u = msg.at("usage");
-    auto count = u.value("totalTokens", std::int64_t{0});
-    if (count > 0) return count;
-    count = 0;
-    for (const auto* key : {"input", "output", "cacheRead", "cacheWrite"})
-        count = add(count, u.value(key, std::int64_t{0}));
-    return count;
-}
+using usage_detail::add;
+using usage_detail::estimate;
+using usage_detail::usage;
 
 bool contributes(const SessionEntry& entry) {
     return entry.kind == Kind::Message || entry.kind == Kind::CustomMessage ||

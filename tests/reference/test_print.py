@@ -68,8 +68,11 @@ class Handler(BaseHTTPRequestHandler):
             delta = {"content": delta}
         delta = dict(delta)
         tokens = delta.pop("_input", None)
+        usage = delta.pop("_usage", None)
         reason = delta.pop("_finish", "tool_calls" if "tool_calls" in delta else "stop")
         chunk = {"choices": [{"index": 0, "delta": delta, "finish_reason": reason}]}
+        if usage is not None:
+            chunk["usage"] = usage
         if tokens is not None:
             chunk["usage"] = {"prompt_tokens": tokens, "completion_tokens": 0}
         self.wfile.write(("data: " + json.dumps(chunk) + "\n\ndata: [DONE]\n\n").encode())

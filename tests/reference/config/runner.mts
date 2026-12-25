@@ -26,6 +26,6 @@ for (const { directory, selection } of JSON.parse(readFileSync(0, "utf8"))) {
         scopedModels: [],
     });
     if (!model) throw new Error("Expected a selected model");
-    const { provider, id, name, api, baseUrl, contextWindow, maxTokens, reasoning, input } = model;
-    console.log(JSON.stringify({ provider, id, name, api, baseUrl, contextWindow, maxTokens, reasoning, input }));
+    const { provider, id, name, api, baseUrl, contextWindow, maxTokens, reasoning, input, cost } = model;
+    console.log(JSON.stringify({ provider, id, name, api, baseUrl, contextWindow, maxTokens, reasoning, input, cost }));
 }

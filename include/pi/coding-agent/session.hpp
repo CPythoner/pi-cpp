@@ -161,4 +161,38 @@ class SessionStore {
     std::string bytes_;
     SessionDocument document_;
 };
+
+// Totals cover the active Agent messages, not the entire JSONL file or provider bill.
+struct SessionTokens {
+    std::int64_t input = 0;
+    std::int64_t output = 0;
+    std::int64_t cacheRead = 0;
+    std::int64_t cacheWrite = 0;
+    std::int64_t total = 0;
+};
+
+struct ContextUsage {
+    std::int64_t contextWindow = 0;
+    // Unknown until a successful nonzero measurement after the latest compaction.
+    std::optional<std::int64_t> tokens;
+    std::optional<double> percent;
+    bool estimated = false;
+};
+
+struct SessionStats {
+    std::filesystem::path sessionFile;
+    std::string sessionId;
+    std::size_t userMessages = 0;
+    std::size_t assistantMessages = 0;
+    std::size_t toolCalls = 0;
+    std::size_t toolResults = 0;
+    std::size_t totalMessages = 0;
+    SessionTokens tokens;
+    double cost = 0; // Sum of recorded USD amounts. Missing rates contribute zero.
+    std::optional<ContextUsage> contextUsage; // Absent for an unknown model window.
+};
+
+// Supply the matching store after saving the turn. Without it a compacted state's
+// retained history cannot be distinguished from new measurements.
+SessionStats getSessionStats(const agent::AgentState& state, const SessionStore* store = nullptr);
 } // namespace pi::coding_agent

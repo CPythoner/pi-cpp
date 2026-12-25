@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <fstream>
+#include <limits>
 #include <sstream>
 
 namespace {
@@ -660,5 +661,95 @@ TEST_CASE("automatic compaction requires fresh usage or an unambiguous recoverab
     model.contextWindow = 0;
     reply.usage.input = 999;
     CHECK(decide() == Action::None);
+}
+
+TEST_CASE("session totals and current window are separate; old usage expires at compaction") {
+    Project p;
+    auto store = SessionStore::create(p.file, p.root, "stats");
+    agent::AgentState state;
+    CHECK_FALSE(getSessionStats(state).contextUsage);
+    state.model.contextWindow = 100;
+    auto inspect = [&] {
+        state.messages = store.document().context().messages;
+        return getSessionStats(state, &store);
+    };
+    const auto empty = inspect();
+    REQUIRE(empty.contextUsage);
+    CHECK(empty.contextUsage->tokens == 0);
+    CHECK(empty.sessionFile == store.file());
+    CHECK(empty.sessionId == "stats");
+    store.appendMessage(ai::UserMessage{"中文😀a", 1});
+    CHECK(inspect().contextUsage->tokens == 2);
+    ai::AssistantMessage reply;
+    reply.provider = "fixture";
+    reply.model = "one";
+    reply.usage.input = 20;
+    reply.usage.output = 10;
+    reply.usage.cacheRead = 5;
+    reply.usage.cacheWrite = 3;
+    reply.usage.totalTokens = 110;
+    reply.usage.cost.total = 0.125;
+    reply.content = {ai::ToolCall{"tc", "read", {{"path", "test"}}, {}}};
+    const auto first = store.appendMessage(reply);
+    const auto initial = inspect();
+    CHECK(initial.toolCalls == 1);
+    CHECK(initial.assistantMessages == 1);
+    CHECK(initial.tokens.total == 38);
+    CHECK(initial.contextUsage->tokens == 110);
+    CHECK_FALSE(initial.contextUsage->estimated);
+    CHECK(*initial.contextUsage->percent == doctest::Approx(110));
+    const auto kept = store.appendMessage(ai::UserMessage{"next", 3});
+    CHECK(inspect().contextUsage->tokens == 111);
+    CHECK(inspect().contextUsage->estimated);
+    reply.model = "two";
+    reply.content.clear();
+    reply.usage.cost.total = 0.25;
+    const auto parent = store.appendMessage(reply);
+    CHECK(inspect().cost == 0.375);
+    store.appendCompaction({"stats", parent, "checkpoint", kept, 110, {}, false});
+    const auto before = readFile(p.file);
+    const auto compact = inspect();
+    CHECK(compact.totalMessages == 3);
+    CHECK(compact.userMessages == 1);
+    CHECK(compact.assistantMessages == 1);
+    CHECK(compact.tokens.total == 38);
+    CHECK(compact.cost == 0.25);
+    CHECK_FALSE(compact.contextUsage->tokens);
+    CHECK_FALSE(compact.contextUsage->percent);
+    CHECK_FALSE(getSessionStats(state).contextUsage->tokens);
+    CHECK(readFile(p.file) == before);
+    reply.stopReason = ai::StopReason::Error;
+    store.appendMessage(reply);
+    CHECK_FALSE(inspect().contextUsage->tokens);
+    reply.stopReason = ai::StopReason::Stop;
+    reply.usage = {};
+    store.appendMessage(reply);
+    CHECK_FALSE(inspect().contextUsage->tokens);
+    reply.usage.input = 19;
+    store.appendMessage(reply);
+    const auto refreshed = inspect();
+    CHECK(refreshed.contextUsage->tokens == 19);
+    CHECK(refreshed.tokens.input == 59);
+    CHECK(refreshed.cost == 0.5);
+    store.navigate(first);
+    CHECK(inspect().tokens.total == 38);
+    CHECK(inspect().cost == 0.125);
+    CHECK(inspect().contextUsage->tokens == 110);
+}
+
+TEST_CASE("session totals reject invalid numbers instead of wrapping") {
+    agent::AgentState state;
+    ai::AssistantMessage reply;
+    reply.usage.input = std::numeric_limits<std::int64_t>::max();
+    reply.usage.output = 1;
+    state.messages = {reply};
+    CHECK_THROWS(getSessionStats(state));
+    reply.usage.input = -1;
+    state.messages = {reply};
+    CHECK_THROWS(getSessionStats(state));
+    reply.usage = {};
+    reply.usage.cost.total = std::numeric_limits<double>::infinity();
+    state.messages = {reply};
+    CHECK_THROWS(getSessionStats(state));
 }
 } // namespace

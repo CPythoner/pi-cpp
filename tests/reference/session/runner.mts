@@ -56,7 +56,19 @@ if (process.argv[3] === "auto") {
         console.log(JSON.stringify(action));
     }
 }
-const files: string[] = ["navigate", "compact", "auto"].includes(process.argv[3]) ? [] : inputs;
+if (process.argv[3] === "stats") {
+    const { AgentSession } = await load("agent-session.ts");
+    for (const { file, window } of inputs) {
+        const manager = SessionManager.open(file);
+        const state = { messages: manager.buildSessionContext().messages, model: { contextWindow: window } };
+        // Use the pinned getters and methods without creating live credentials, tools or a provider.
+        const session = Object.assign(Object.create(AgentSession.prototype), {
+            agent: { state }, sessionManager: manager,
+        });
+        console.log(JSON.stringify(session.getSessionStats()));
+    }
+}
+const files: string[] = ["navigate", "compact", "auto", "stats"].includes(process.argv[3]) ? [] : inputs;
 if (process.argv[3] === "exchange") {
     // Open a C++ log in a real pi manager. Also flush a separate pi log.
     const cwd = process.cwd();
