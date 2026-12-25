@@ -179,6 +179,36 @@ def main():
             if not path.read_bytes().startswith(snapshots[path]):
                 raise RuntimeError("compaction rewrote the original bytes")
         print(f"PASS compact: {len(tasks)} cut points, usage estimates, v3 rows and contexts")
+        # Use upstream functions for usage, overflow and strict threshold checks on a valid cut.
+        header, user, reply, _ = map(json.loads, cpp_prefix.splitlines())
+        tasks = []
+        for name, stop, count, cached, output, total, error in [
+            ("below", "stop", 79, 0, 0, 0, ""),
+            ("equal", "stop", 79, 1, 0, 0, ""),
+            ("above", "stop", 79, 1, 1, 0, ""),
+            ("total", "stop", 3, 0, 0, 90, ""),
+            ("window", "stop", 100, 0, 0, 0, ""),
+            ("silent", "stop", 95, 6, 0, 0, ""),
+            ("length", "length", 98, 1, 0, 0, ""),
+            ("partial", "length", 100, 0, 1, 0, ""),
+            ("explicit", "error", 0, 0, 0, 0, "context_length_exceeded"),
+            ("throttle", "error", 0, 0, 0, 0, "HTTP 429"),
+        ]:
+            usage = dict(reply["message"]["usage"], input=count, cacheRead=cached, output=output,
+                         totalTokens=total)
+            message = dict(reply["message"], content=[], stopReason=stop, usage=usage)
+            if error:
+                message["errorMessage"] = error
+            pending = dict(user, id="pending", parentId=user["id"], message=dict(user["message"], content="retry me"))
+            entries = [header, user, pending, dict(reply, parentId="pending", message=message)]
+            path = cwd / f"auto-{name}.jsonl"
+            path.write_bytes("".join(json.dumps(entry) + "\n" for entry in entries).encode())
+            tasks.append(str(path))
+        expected_actions = run([*ts, "auto"], tasks)
+        actions = run([cpp, "auto"], tasks)
+        if len(actions) != len(tasks) or actions != expected_actions:
+            raise RuntimeError(f"automatic decisions: C++ {actions!r} != pi {expected_actions!r}")
+        print(f"PASS automatic: {len(tasks)} threshold and overflow decisions")
         print(f"PASS session: {len(files)} wire cases, {len(files) - 1} contexts and trees")
 
 

@@ -27,6 +27,23 @@ int main(int argc, char** argv) {
     }
     Json files;
     std::cin >> files;
+    if (argc == 2 && std::string(argv[1]) == "auto") {
+        pi::ai::Model model;
+        model.provider = "fixture";
+        model.id = "sample";
+        model.contextWindow = 100;
+        CompactionOptions options;
+        options.reserveTokens = 20;
+        options.keepRecentTokens = 1;
+        for (const auto& file : files) {
+            const auto store = SessionStore::open(file.get<std::string>(), ".");
+            const auto action = autoCompactionAction(store.document(), model, AutoCompactionPhase::AfterTurn, options);
+            using A = AutoCompactionAction;
+            std::cout << Json(action == A::None ? "none" : action == A::Threshold ? "threshold"
+                              : action == A::Overflow ? "overflow" : "retry").dump() << '\n';
+        }
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "compact") {
         for (const auto& item : files) {
             auto store = SessionStore::open(item.at("file").get<std::string>(), ".");

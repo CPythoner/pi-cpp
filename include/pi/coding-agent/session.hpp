@@ -100,6 +100,13 @@ struct CompactionEntry {
 
 std::optional<CompactionPlan> prepareCompaction(const SessionDocument& document,
                                                 std::size_t keepRecentTokens = 20000);
+// Check a restored path before sending new input, or a just-persisted completed turn.
+// Retry means compact first, then continue without the empty failed assistant, at most once.
+enum class AutoCompactionPhase { BeforePrompt, AfterTurn, AfterRetry };
+enum class AutoCompactionAction { None, Threshold, Overflow, Retry };
+AutoCompactionAction autoCompactionAction(const SessionDocument& document, const ai::Model& model,
+                                          AutoCompactionPhase phase, const CompactionOptions& options = {});
+
 // No file changes. The caller can discard a cancelled or superseded result.
 CompactionEntry generateCompaction(const SessionDocument& document, const agent::AgentLoopConfig& config,
                                    const CompactionOptions& options = {},

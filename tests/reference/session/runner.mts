@@ -42,7 +42,21 @@ if (process.argv[3] === "compact") {
                                      prefix: plan.turnPrefixMessages.length }));
     }
 }
-const files: string[] = ["navigate", "compact"].includes(process.argv[3]) ? [] : inputs;
+if (process.argv[3] === "auto") {
+    const { prepareCompaction, calculateContextTokens, shouldCompact, DEFAULT_COMPACTION_SETTINGS } =
+        await load("compaction/compaction.ts");
+    const { isContextOverflow } = await load("../../../ai/src/utils/overflow.ts");
+    const settings = { ...DEFAULT_COMPACTION_SETTINGS, reserveTokens: 20, keepRecentTokens: 1 };
+    for (const file of inputs) {
+        const branch = SessionManager.open(file).getBranch();
+        assert(prepareCompaction(branch, settings));
+        const msg = branch.at(-1).message;
+        const action = isContextOverflow(msg, 100) ? (msg.stopReason === "stop" ? "overflow" : "retry")
+            : shouldCompact(calculateContextTokens(msg.usage), 100, settings) ? "threshold" : "none";
+        console.log(JSON.stringify(action));
+    }
+}
+const files: string[] = ["navigate", "compact", "auto"].includes(process.argv[3]) ? [] : inputs;
 if (process.argv[3] === "exchange") {
     // Open a C++ log in a real pi manager. Also flush a separate pi log.
     const cwd = process.cwd();

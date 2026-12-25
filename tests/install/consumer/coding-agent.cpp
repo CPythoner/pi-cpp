@@ -41,6 +41,8 @@ int main(int argc, char** argv) {
     if (tree.size() != state.messages.size() + 1 || tree.size() < 2) return 1;
     const auto id = found->document().entries[tree[1].index].wire.at("id").get<std::string>();
     if (!found->forkBefore(id, "child").document().context().messages.empty()) return 1;
+    if (autoCompactionAction(found->document(), cfg.model, AutoCompactionPhase::BeforePrompt)
+        != AutoCompactionAction::None) return 1;
     auto plan = prepareCompaction(found->document(), 1);
     if (!plan || plan->firstKeptEntryId.empty()) return 1;
     auto branch = *found;

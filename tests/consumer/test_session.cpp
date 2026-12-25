@@ -590,4 +590,75 @@ TEST_CASE("split turn compaction keeps the tool group intact and never commits a
     CHECK(result.summary.find("prefix") != std::string::npos);
     CHECK(calls == 4);
 }
+
+TEST_CASE("automatic compaction requires fresh usage or an unambiguous recoverable overflow") {
+    using Action = AutoCompactionAction;
+    using Phase = AutoCompactionPhase;
+    Project p;
+    auto session = SessionStore::inMemory(p.root, "auto");
+    ai::Model model;
+    model.provider = "fixture";
+    model.id = "demo";
+    model.contextWindow = 100;
+    CompactionOptions settings;
+    settings.keepRecentTokens = 2;
+    settings.reserveTokens = 20;
+    session.appendMessage(ai::UserMessage{"old", 1});
+    session.appendMessage(ai::UserMessage{"pending request", 2});
+    ai::AssistantMessage reply;
+    reply.provider = model.provider;
+    reply.model = model.id;
+    const auto decide = [&](Phase phase = Phase::AfterTurn) {
+        auto copy = session;
+        copy.appendMessage(reply);
+        return autoCompactionAction(copy.document(), model, phase, settings);
+    };
+    CHECK(decide() == Action::None);
+    reply.usage.input = 79;
+    reply.usage.cacheRead = 1;
+    CHECK(decide() == Action::None);
+    reply.usage.output = 1;
+    CHECK(decide() == Action::Threshold);
+    CHECK(decide(Phase::BeforePrompt) == Action::Threshold);
+    CHECK(decide(Phase::AfterRetry) == Action::None);
+    reply.usage.input = 100;
+    CHECK(decide() == Action::Overflow);
+    reply.stopReason = ai::StopReason::Length;
+    CHECK(decide() != Action::Retry);
+    reply.usage.output = 0;
+    reply.usage.input = 98;
+    CHECK(decide() == Action::Retry);
+    reply.content = {ai::TextContent{"partial", {}}};
+    CHECK(decide() != Action::Retry);
+    reply.content.clear();
+    reply.stopReason = ai::StopReason::Aborted;
+    CHECK(decide() == Action::None);
+    reply.stopReason = ai::StopReason::Error;
+    reply.errorMessage = "HTTP 429";
+    CHECK(decide() == Action::None);
+    reply.errorMessage = "context_length_exceeded";
+    CHECK(decide() == Action::Retry);
+    CHECK(decide(Phase::BeforePrompt) == Action::None);
+    CHECK(decide(Phase::AfterRetry) == Action::None);
+    reply.model = "other";
+    CHECK(decide() == Action::None);
+    reply.model = model.id;
+    settings.keepRecentTokens = 20000;
+    CHECK(decide() == Action::None);
+    settings.keepRecentTokens = 2;
+    reply.stopReason = ai::StopReason::Stop;
+    reply.errorMessage.reset();
+    reply.usage.input = 85;
+    reply.content = {ai::TextContent{"preserved", {}}};
+    const auto kept = session.appendMessage(reply);
+    session.appendMessage(ai::UserMessage{"new question", 3});
+    reply.usage = {};
+    CHECK(decide() == Action::Threshold);
+    auto parent = session.document().entries.back().wire.at("id").get<std::string>();
+    session.appendCompaction({"auto", parent, "checkpoint", kept, 86, {}, false});
+    CHECK(decide() == Action::None);
+    model.contextWindow = 0;
+    reply.usage.input = 999;
+    CHECK(decide() == Action::None);
+}
 } // namespace

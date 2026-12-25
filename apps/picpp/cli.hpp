@@ -13,6 +13,7 @@ struct Options {
     bool approvalInput = false;
     bool continueRecent = false;
     bool noSession = false;
+    bool autoCompact = true;
     std::string resume;
     std::filesystem::path config, session, sessionDir, bash;
     std::string provider, model;

@@ -27,6 +27,7 @@ Usage:
   --continue                 Continue the latest workspace session or create one
   --resume ID                Resume a workspace session by exact header ID
   --session-dir DIR          Discovery and /save directory (default: CONFIG/sessions)
+  --no-auto-compact          Disable automatic REPL summaries and overflow recovery
   --no-session               Keep history in memory and disable /save, /tree, /fork, /compact
   --project-instructions     Send the current directory's AGENTS.md to the model
   -t, --tools LIST           Comma-separated read,write,edit,bash (default read)
@@ -103,6 +104,8 @@ Options parse(const std::vector<std::string>& args) {
             options.continueRecent = true;
         else if (arg == "--resume")
             options.resume = value();
+        else if (arg == "--no-auto-compact")
+            options.autoCompact = false;
         else if (arg == "--no-session")
             options.noSession = true;
         else if (arg == "--project-instructions")

@@ -436,7 +436,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **S03 / TERM-02 本地通过** `/tree` / `/fork <entryId>`，只读树和指定用户问题前的独立会话分叉。见[三平台验收与上游对照](design/v0.1.2.md#本地验收记录)。
 - [x] **S03 / TERM-02 本地通过** 同文件选支和 BranchSummaryEntry 生成，保留旧分支可读。见[三平台与跨版本验收](design/v0.1.2.md#同文件选支验收)。
 - [x] **S03 / TERM-02 本地通过** 手动 `/compact [补充要求]` 与 CompactionEntry。见[三平台验收和 v0.1.1 读回](design/v0.1.2.md#手动压缩验收)。
-- [ ] **未开始** 自动压缩。
+- [ ] **S03 / TERM-02 开发中** 交互终端自动压缩、溢出恢复与[上下文设计](architecture/context.md)。
 - [ ] **未开始** token/context/cost state。
 - [ ] **未开始** 长 session 流式读取基础。
 - [ ] **部分** 分叉保留原文件，选支、分支摘要与手动压缩已验证历史 JSONL 前缀不变。自动压缩仍待验证。

@@ -30,7 +30,8 @@ struct HttpRequest {
     std::chrono::seconds lowSpeedTime{30};
     std::shared_ptr<CancellationToken> cancellation;
     bool followRedirects = true;
-    bool captureErrorBody = true;
+    // 400/413/422 are inspected for structured context errors even with details off.
+    bool captureOtherErrors = true;
 };
 
 struct HttpResponse {

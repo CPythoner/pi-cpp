@@ -14,11 +14,15 @@ from http.server import ThreadingHTTPServer
 from test_print import Handler, KEY, call, check, rows, setup, users
 
 
-def terminal(cli, server, root, env, color, commands=False, no_session=False):
+def terminal(cli, server, root, env, color, commands=False, no_session=False, automatic=None):
     import pty
 
     master, slave = pty.openpty()
     args = [cli, "--no-session"] if no_session else [cli]
+    if automatic:
+        args.extend(["--session", automatic[0]])
+        if automatic[1] == "off":
+            args.append("--no-auto-compact")
     proc = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, cwd=root, env=env)
     os.close(slave)
     pending = b""
@@ -74,6 +78,46 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
             blocked = root / "unsaved.jsonl"
             send("/save " + str(blocked))
             check(b"disabled" in expect("> ") and not blocked.exists(), "explicit no-session")
+        if automatic:
+            session, mode = automatic
+            before = session.read_bytes()
+            send("current-question")
+            if mode == "cancel":
+                check(server.started.wait(5), "no automatic summary to cancel")
+                proc.send_signal(signal.SIGINT)
+                server.release.set()
+            output = expect("> ")
+            data = session.read_bytes()
+            check(data.startswith(before) and KEY.encode() not in data + output, "history or error disclosure")
+            appended = rows(data[len(before):])
+            summaries = [r for r in appended if r["type"] == "compaction"]
+            if mode in ("off", "equal", "cancel", "failure", "bad-request"):
+                check(not summaries and b"Auto-compacted" not in output, mode)
+                check((b"Cancelled" if mode == "cancel" else b"Error" if mode == "bad-request"
+                       else b"complete") in output, (mode, output))
+            else:
+                check(len(summaries) == 1 and b"Auto-compacted" in output, (mode, output))
+                check(summaries[0]["summary"].startswith("older-checkpoint"), mode)
+                if mode in ("threshold", "silent"):
+                    check(b"complete" in output and appended[-1] == summaries[0], "successful reply retried")
+                    send("next")
+                    check(b"continued" in expect("> "), "missing continuation")
+                else:
+                    check((b"Error" if mode == "twice" else b"recovered") in output, (mode, output))
+                    check(sum(r.get("message", {}).get("role") == "user" for r in appended) == 1,
+                          "duplicate input")
+                if mode == "restored":
+                    check(appended[0] == summaries[0] and "current-question" not in str(server.requests[:2]),
+                          "restored input sent before compaction")
+                final = str(server.requests[-1])
+                check(all(s in final for s in ("older-checkpoint", "prefix-checkpoint", "kept-tail",
+                                               "current-question")), "lost active context")
+                check("old-answer" not in final and "context_length_exceeded" not in final, "stale history")
+                check(all(not req.get("tools") for req in server.requests[-3:-1]), "summary tools")
+                if mode == "tool":
+                    check(sum(m["role"] == "tool" for m in server.requests[-1]["messages"]) == 1,
+                          "lost tool result")
+            check(not server.script and not server.invalid, (mode, len(server.script)))
         if commands:
             def issue(line, expected):
                 send(line)
@@ -279,6 +323,40 @@ def run(cli, server, base):
                          "large-reply" + "x" * 80000, "reject", "wait", "old summary", "turn summary",
                          "compacted reply", "restored", "epsilon", "zeta"]
         terminal(cli, server, root, dict(env, TERM="dumb"), False, commands=True)
+        source = root / "auto-source.jsonl"
+        server.script = ["old-answer", "kept-tail" + "x" * 80000]
+        seed = subprocess.run([cli, "--session", source, "old", "long"], input=b"", cwd=root, env=env,
+                              capture_output=True, timeout=10)
+        check(seed.returncode == 0 and not server.script, "auto compaction setup")
+        high = {"content": "complete", "_input": 111617}
+        summary = ["older-checkpoint", "prefix-checkpoint"]
+        for mode, script in [
+            ("threshold", [high, *summary, "continued"]),
+            ("equal", [dict(high, _input=111616)]),
+            ("off", [high]),
+            ("silent", [dict(high, _input=128001), *summary, "continued"]),
+            ("restored", [*summary, "recovered"]),
+            ("overflow", ["overflow", *summary, "recovered"]),
+            ("sse", ["sse-overflow", *summary, "recovered"]),
+            ("length", [{"_input": 128000, "_finish": "length"}, *summary, "recovered"]),
+            ("twice", ["overflow", *summary, "overflow"]),
+            ("tool", [call("read", path="AGENTS.md"), "overflow", *summary, "recovered"]),
+            ("bad-request", ["bad-request"]),
+            ("failure", [high, "reject"]),
+            ("cancel", [high, "wait"]),
+        ]:
+            session = root / (mode + ".jsonl")
+            if mode == "restored":
+                entries = rows(source.read_bytes())
+                entries[-1]["message"]["usage"]["totalTokens"] = 111617
+                session.write_bytes("".join(json.dumps(e) + "\n" for e in entries).encode())
+            else:
+                session.write_bytes(source.read_bytes())
+            server.started.clear()
+            server.release.clear()
+            server.requests = []
+            server.script = script.copy()
+            terminal(cli, server, root, dict(env, TERM="dumb"), False, automatic=(session, mode))
     check(not server.invalid, "invalid request")
 
 

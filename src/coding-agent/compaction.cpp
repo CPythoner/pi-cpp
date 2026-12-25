@@ -147,6 +147,72 @@ std::optional<CompactionPlan> prepareCompaction(const SessionDocument& doc, std:
     return plan;
 }
 
+AutoCompactionAction autoCompactionAction(const SessionDocument& doc, const ai::Model& model,
+                                          AutoCompactionPhase phase, const CompactionOptions& options) {
+    using Action = AutoCompactionAction;
+    if (phase == AutoCompactionPhase::AfterRetry || model.contextWindow <= 0) return Action::None;
+    const auto path = doc.branch();
+    // A kept assistant's usage still includes the discarded prefix. Only count newer measurements.
+    const SessionEntry* last = nullptr;
+    std::int64_t tail = 0, tokens = 0;
+    for (auto it = path.rbegin(); it != path.rend(); ++it) {
+        const auto& entry = doc.entries[*it];
+        if (entry.kind == Kind::Compaction) break;
+        if (!contributes(entry)) continue;
+        if (!last) {
+            if (entry.kind != Kind::Message || entry.wire.at("message").at("role") != "assistant")
+                return Action::None;
+            last = &entry;
+        }
+        const auto measured = usage(entry);
+        if (measured > 0) {
+            tokens = add(measured, tail);
+            break;
+        }
+        tail = add(tail, estimate(entry));
+    }
+    if (!last) return Action::None;
+    const auto& msg = last->wire.at("message");
+    const auto stop = msg.value("stopReason", "");
+    const bool sameModel = msg.value("provider", "") == model.provider && msg.value("model", "") == model.id;
+    const auto window = model.contextWindow;
+    const Json empty = Json::object();
+    const auto& u = msg.contains("usage") && msg.at("usage").is_object() ? msg.at("usage") : empty;
+    const auto input = add(u.value("input", std::int64_t{}), u.value("cacheRead", std::int64_t{}));
+    const bool lengthOverflow = stop == "length" && u.value("output", -1LL) == 0 &&
+                                input >= window - window / 100;
+    Action action;
+    if (stop == "error" || lengthOverflow) {
+        // Never resume a previous user's failed request, or duplicate streamed output.
+        if (phase != AutoCompactionPhase::AfterTurn || !sameModel || !msg.contains("content") ||
+            !msg.at("content").empty() ||
+            (stop == "error" && (!msg.contains("errorMessage") ||
+                                 msg.at("errorMessage") != "context_length_exceeded")))
+            return Action::None;
+        action = Action::Retry;
+    } else if (stop == "stop" && sameModel && input > window) {
+        action = Action::Overflow;
+    } else {
+        if ((stop != "stop" && stop != "length") || tokens == 0) return Action::None;
+        if (tokens <= window && static_cast<std::uint64_t>(window - tokens) >= options.reserveTokens)
+            return Action::None;
+        action = Action::Threshold;
+    }
+
+    const auto plan = prepareCompaction(doc, options.keepRecentTokens);
+    if (!plan) return Action::None;
+    if (action == Action::Retry) {
+        // continueRun needs a retained user or tool result immediately before the failed reply.
+        if (path.size() < 2 || &doc.entries[path.back()] != last ||
+            last->wire.at("id") == plan->firstKeptEntryId) return Action::None;
+        const auto& pending = doc.entries[path[path.size() - 2]];
+        if (pending.kind != Kind::Message) return Action::None;
+        const auto& role = pending.wire.at("message").at("role");
+        if (role != "user" && role != "toolResult") return Action::None;
+    }
+    return action;
+}
+
 CompactionEntry generateCompaction(const SessionDocument& doc, const agent::AgentLoopConfig& cfg,
                                    const CompactionOptions& options,
                                    std::shared_ptr<ai::CancellationToken> cancellation) {

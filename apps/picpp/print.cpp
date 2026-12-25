@@ -258,36 +258,63 @@ int runSession(const Options& options) {
             emitLine(makeSessionHeader(root, sessionId()).wire);
     }
 
+    using Action = AutoCompactionAction;
+    using Phase = AutoCompactionPhase;
+    bool checkRestored = true;
+    auto compact = [&](const std::string& focus, std::optional<Action> action) {
+        CompactionOptions settings;
+        settings.customInstructions = focus;
+        CompactionEntry result;
+        if (!runSummary([&](auto token) {
+                result = generateCompaction(store->document(), cfg, settings, token);
+            })) return false;
+        store->appendCompaction(result);
+        agent::AgentOptions history;
+        history.initialMessages = store->document().context().messages;
+        // The empty failed reply stays in JSONL. continueRun resumes the preceding user/tool result.
+        if (action == Action::Retry) history.initialMessages.pop_back();
+        const auto count = history.initialMessages.size();
+        runtime = makeAgent(cfg, std::move(history));
+        saved = count;
+        writeLine(std::string(action ? "Auto-compacted " : "Compacted ") + std::to_string(result.tokensBefore) +
+                  " estimated tokens. Retained " + std::to_string(count - 1) +
+                  " messages plus summary" + (store->file().empty() ? " in memory." : "."));
+        return true;
+    };
+
+    auto automatic = [&](Phase phase) -> std::optional<Action> {
+        if (!options.repl || !options.autoCompact || !store) return Action::None;
+        try {
+            const auto action = autoCompactionAction(store->document(), cfg.model, phase);
+            if (action == Action::None) return action;
+            writeLine(action == Action::Threshold ? "Context near limit. Summarizing..."
+                                                  : "Context overflow. Summarizing...");
+            if (!compact({}, action)) return std::nullopt;
+            return action;
+        } catch (const std::exception& e) {
+            writeLine("Automatic compaction failed: " + terminalText(e.what()));
+            return Action::None;
+        }
+    };
+
     auto command = [&](const ReplInput& line) {
         using Kind = ReplInput::Kind;
         if (line.kind == Kind::Compact || line.kind == Kind::Navigate || line.kind == Kind::Summarize) {
             if (!store) throw std::runtime_error("session commands disabled by --no-session");
-            agent::AgentOptions history;
-            std::optional<BranchSummary> summary;
-            std::optional<CompactionEntry> compacted;
             if (line.kind == Kind::Compact) {
-                CompactionOptions compactOptions;
-                compactOptions.customInstructions = line.text;
-                if (!runSummary([&](auto token) {
-                        compacted = generateCompaction(store->document(), cfg, compactOptions, token);
-                    })) return;
-                store->appendCompaction(*compacted);
-                history.initialMessages = store->document().context().messages;
-            } else {
-                if (line.kind == Kind::Summarize && !runSummary([&](auto token) {
-                        summary = generateBranchSummary(store->document(), line.text, cfg, token);
-                    })) return;
-                history.initialMessages = store->navigate(line.text, summary).messages;
+                compact(line.text, std::nullopt);
+                return;
             }
+            std::optional<BranchSummary> summary;
+            if (line.kind == Kind::Summarize && !runSummary([&](auto token) {
+                    summary = generateBranchSummary(store->document(), line.text, cfg, token);
+                })) return;
+            agent::AgentOptions history;
+            history.initialMessages = store->navigate(line.text, summary).messages;
             const auto count = history.initialMessages.size();
             runtime = makeAgent(cfg, std::move(history));
             saved = count;
-            if (compacted) {
-                writeLine("Compacted " + std::to_string(compacted->tokensBefore) +
-                          " estimated tokens. Retained " + std::to_string(count - 1) +
-                          " messages plus summary" + (store->file().empty() ? " in memory." : "."));
-                return;
-            }
+            checkRestored = true;
             if (summary)
                 writeLine(store->file().empty() ? "Summary saved in memory. Selected branch."
                                                 : "Summary saved. Selected branch.");
@@ -308,6 +335,7 @@ int runSession(const Options& options) {
             store = fork.saveAs(file, id);
             runtime = std::move(replacement);
             saved = count;
+            checkRestored = true;
             writeLine("Forked session " + id + " to " + terminalText(file.u8string()));
         } else if (line.kind == Kind::Save) {
             if (!store) throw std::runtime_error("saving disabled by --no-session");
@@ -332,9 +360,33 @@ int runSession(const Options& options) {
                 if (store) store->appendModelChange(next.model);
                 runtime = std::move(replacement);
                 cfg = std::move(next);
+                checkRestored = true;
             }
             writeLine("Model: " + terminalText(cfg.model.provider + "/" + cfg.model.id));
         }
+    };
+
+    auto finishRun = [&](std::future<void> done) {
+        while (done.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready) {
+            if (interrupted()) {
+                runtime->abort();
+                break;
+            }
+        }
+        done.get();
+        auto state = runtime->state();
+        if (store) {
+            for (; saved < state.messages.size(); ++saved)
+                store->appendMessage(state.messages[saved]);
+        }
+        if (outputFailed) throw std::runtime_error("cannot write events");
+        if (options.repl) repl.finish();
+        return state;
+    };
+    auto cancelled = [&]() {
+        if (!options.repl || !consumeCancel()) return false;
+        writeLine("Cancelled");
+        return true;
     };
 
     std::size_t i = 0;
@@ -360,28 +412,23 @@ int runSession(const Options& options) {
             }
             input = std::move(line->text);
         }
-        auto done = runtime->prompt(std::move(input));
-        while (done.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready) {
-            if (interrupted()) {
-                runtime->abort();
-                break;
-            }
+        if (checkRestored) {
+            checkRestored = false;
+            if (!automatic(Phase::BeforePrompt)) continue;
         }
-        done.get();
-        const auto state = runtime->state();
-        if (store) {
-            for (; saved < state.messages.size(); ++saved)
-                store->appendMessage(state.messages[saved]);
-        }
-        if (outputFailed) throw std::runtime_error("cannot write events");
-        if (options.repl) {
-            repl.finish();
-            if (consumeCancel()) {
-                writeLine("Cancelled");
-                continue;
-            }
-        }
+        auto state = finishRun(runtime->prompt(std::move(input)));
+        if (cancelled()) continue;
         if (interrupted()) return interrupted();
+        const auto action = automatic(Phase::AfterTurn);
+        if (!action) continue;
+        if (*action == Action::Retry) {
+            if (cancelled()) continue;
+            if (interrupted()) return interrupted();
+            writeLine("Retrying once with compacted context.");
+            state = finishRun(runtime->continueRun());
+            if (cancelled()) continue;
+            if (interrupted()) return interrupted();
+        }
         if (state.messages.empty()) throw std::runtime_error("missing model response");
         const auto* last = std::get_if<ai::AssistantMessage>(&state.messages.back());
         if (!last) throw std::runtime_error("expected final assistant response");

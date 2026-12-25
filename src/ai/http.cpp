@@ -2,6 +2,7 @@
 
 #include <cpr/cpr.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -74,11 +75,15 @@ public:
             }});
 
         session.SetWriteCallback(cpr::WriteCallback{
-            [&currentStatus, &consumerAborted, &errorBody, &onChunk, captureErrorBody = request.captureErrorBody](
+            [&currentStatus, &consumerAborted, &errorBody, &onChunk, captureOtherErrors = request.captureOtherErrors](
                 std::string_view data,
                 std::intptr_t) {
                 if (currentStatus != 0 && (currentStatus < 200 || currentStatus >= 300)) {
-                    if (captureErrorBody) errorBody.append(data.data(), data.size());
+                    // Keep only a bounded response for classifying structured input errors.
+                    if (captureOtherErrors || currentStatus == 400 || currentStatus == 413 || currentStatus == 422) {
+                        constexpr std::size_t limit = 4096;
+                        errorBody.append(data.data(), std::min(data.size(), limit - errorBody.size()));
+                    }
                     return true;
                 }
 
