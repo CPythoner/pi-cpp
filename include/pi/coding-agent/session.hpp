@@ -71,6 +71,40 @@ struct SessionDocument {
     SessionContext context() const;
 };
 
+struct CompactionOptions {
+    std::size_t keepRecentTokens = 20000;
+    std::size_t reserveTokens = 16384;
+    std::string customInstructions;
+};
+
+// Indices into the input document, in branch order. A split turn has a separate prefix.
+struct CompactionPlan {
+    std::vector<std::size_t> history;
+    std::vector<std::size_t> turnPrefix;
+    std::optional<std::size_t> previous;
+    std::string firstKeptEntryId;
+    std::int64_t tokensBefore = 0;
+};
+
+// Prepared v3 payload. sessionId and parentId bind it to the source cursor.
+// The store assigns the new row's id and timestamp only at append time.
+struct CompactionEntry {
+    std::string sessionId;
+    std::string parentId;
+    std::string summary;
+    std::string firstKeptEntryId;
+    std::int64_t tokensBefore = 0;
+    nlohmann::json details;
+    bool fromHook = false;
+};
+
+std::optional<CompactionPlan> prepareCompaction(const SessionDocument& document,
+                                                std::size_t keepRecentTokens = 20000);
+// No file changes. The caller can discard a cancelled or superseded result.
+CompactionEntry generateCompaction(const SessionDocument& document, const agent::AgentLoopConfig& config,
+                                   const CompactionOptions& options = {},
+                                   std::shared_ptr<ai::CancellationToken> cancellation = {});
+
 // Explicit, tool-free model call. Returns nullopt if no entries would be abandoned.
 // Serialize with store mutations. The caller chooses whether to apply the result.
 std::optional<BranchSummary> generateBranchSummary(
@@ -110,6 +144,7 @@ class SessionStore {
     const SessionDocument& document() const noexcept { return document_; }
     // Payload includes type and variant fields only. Returns the generated entry id.
     std::string append(nlohmann::json payload);
+    std::string appendCompaction(const CompactionEntry& entry);
     std::string appendMessage(const agent::AgentMessage& message);
     std::string appendModelChange(const ai::Model& model);
 

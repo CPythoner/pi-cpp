@@ -74,6 +74,7 @@ add_library(pi_coding_agent STATIC
     src/coding-agent/session_file.cpp
     src/coding-agent/session_context.cpp
     src/coding-agent/branch_summary.cpp
+    src/coding-agent/compaction.cpp
     src/coding-agent/system_prompt.cpp
     src/coding-agent/bash.cpp
     src/coding-agent/workspace.cpp

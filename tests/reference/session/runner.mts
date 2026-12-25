@@ -24,7 +24,25 @@ if (process.argv[3] === "navigate") {
         console.log(JSON.stringify({ lost: entries.map(row => row.id), summary, messages }));
     }
 }
-const files: string[] = process.argv[3] === "navigate" ? [] : inputs;
+if (process.argv[3] === "compact") {
+    const { prepareCompaction, DEFAULT_COMPACTION_SETTINGS } = await load("compaction/compaction.ts");
+    for (const { file, keep } of inputs) {
+        const manager = SessionManager.open(file);
+        const plan = prepareCompaction(manager.getBranch(), { ...DEFAULT_COMPACTION_SETTINGS, keepRecentTokens: keep });
+        if (!plan) {
+            console.log("null");
+            continue;
+        }
+        const leaf = manager.appendCompaction("checkpoint", plan.firstKeptEntryId, plan.tokensBefore,
+                                               { source: "fixture" }, false);
+        const { id, timestamp, ...row } = manager.getEntry(leaf);
+        const messages = convertToLlm(manager.buildSessionContext().messages);
+        messages[0].timestamp = 0;
+        console.log(JSON.stringify({ row, messages, history: plan.messagesToSummarize.length,
+                                     prefix: plan.turnPrefixMessages.length }));
+    }
+}
+const files: string[] = ["navigate", "compact"].includes(process.argv[3]) ? [] : inputs;
 if (process.argv[3] === "exchange") {
     // Open a C++ log in a real pi manager. Also flush a separate pi log.
     const cwd = process.cwd();

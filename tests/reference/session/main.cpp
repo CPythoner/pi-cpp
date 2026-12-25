@@ -27,6 +27,28 @@ int main(int argc, char** argv) {
     }
     Json files;
     std::cin >> files;
+    if (argc == 2 && std::string(argv[1]) == "compact") {
+        for (const auto& item : files) {
+            auto store = SessionStore::open(item.at("file").get<std::string>(), ".");
+            const auto& doc = store.document();
+            const auto plan = prepareCompaction(doc, item.at("keep").get<std::size_t>());
+            if (!plan) {
+                std::cout << "null\n";
+                continue;
+            }
+            store.appendCompaction({doc.header.wire.at("id"), doc.entries.at(*doc.leaf).wire.at("id"),
+                                    "checkpoint", plan->firstKeptEntryId, plan->tokensBefore,
+                                    {{"source", "fixture"}}, false});
+            auto row = doc.entries.back().wire;
+            row.erase("id");
+            row.erase("timestamp");
+            Json messages = sessionToLlm(doc.context().messages);
+            messages.front()["timestamp"] = 0;
+            std::cout << Json{{"row", row}, {"messages", messages}, {"history", plan->history.size()},
+                              {"prefix", plan->turnPrefix.size()}}.dump() << '\n';
+        }
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "navigate") {
         for (const auto& item : files) {
             auto store = SessionStore::open(item.at("file").get<std::string>(), ".");

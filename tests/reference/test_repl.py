@@ -68,7 +68,7 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
             send("again")
             check(b"resumed" in expect("> "), "cancel killed REPL")
         if no_session:
-            for cmd in ["/tree", "/fork missing"]:
+            for cmd in ["/tree", "/fork missing", "/compact"]:
                 send(cmd)
                 check(b"disabled" in expect("> "), "session commands disabled")
             blocked = root / "unsaved.jsonl"
@@ -85,6 +85,7 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
                 marked = [line.split()[1] for line in expect("> ").splitlines() if line.startswith(b"* ")]
                 check(marked == [entry_id.encode()], ("unexpected active entry", marked))
 
+            issue("/compact", "Nothing to compact")
             issue("first turn", "alpha")
             issue("/model local/group/fast", "Model: local/group/fast")
             issue("/model missing", "Error")
@@ -182,6 +183,46 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
             check("right answer" in context and "brief note" not in context and "branched" not in context,
                   "lost previous branch")
             check(child.read_bytes().startswith(snapshot_right), "history changed after revisit")
+            # Force a split turn at the real default threshold (20,000 tokens).
+            issue("very long turn", "large-reply")
+            original = child.read_bytes()
+            keep = rows(original)[-1]["id"]
+            issue("/compact", "Error")
+            server.started.clear()
+            server.release.clear()
+            send("/compact")
+            check(server.started.wait(5), "no compaction to cancel")
+            proc.send_signal(signal.SIGINT)
+            check(b"Cancelled" in expect("> "), "compaction cancellation")
+            server.release.set()
+            active(keep)
+            check(child.read_bytes() == original, "failure or cancellation changed log")
+            issue("/compact 保留决定", "Compacted")
+            history_req, prefix_req = server.requests[-2:]
+            check(all(not req.get("tools") and req["model"] == "group/fast"
+                      for req in (history_req, prefix_req)), "incorrect compaction model/tools")
+            check("保留决定" in str(history_req) and "right answer" in str(history_req) and
+                  "branched" not in str(history_req) and "very long turn" not in str(history_req) and
+                  "very long turn" in str(prefix_req) and "large-reply" not in str(prefix_req),
+                  "compaction mixed branches or summarized retained content")
+            after = child.read_bytes()
+            row, = rows(after[len(original):])
+            check(after.startswith(original) and row["type"] == "compaction" and
+                  row["parentId"] == keep == row["firstKeptEntryId"] and row["tokensBefore"] >= 20000 and
+                  KEY.encode() not in after, "bad compaction record")
+            count = len(server.requests)
+            issue("/compact", "Already compacted")
+            check(len(server.requests) == count and child.read_bytes() == after, "duplicate compaction")
+            issue("continue compacted", "compacted reply")
+            context = str(server.requests[-1]["messages"])
+            check("old summary" in context and "turn summary" in context and "large-reply" in context and
+                  "right answer" not in context and "very long turn" not in context, "wrong compacted state")
+            new_rows = rows(child.read_bytes()[len(after):])
+            check(len(new_rows) == 2 and new_rows[0]["parentId"] == row["id"], "saved cursor mismatch")
+            issue("/tree " + right, "Selected")
+            issue("pre-compact branch", "restored")
+            context = str(server.requests[-1]["messages"])
+            check("right answer" in context and "old summary" not in context, "lost original branch")
             for cmd, answer in [("/clear", "epsilon"), ("/new", "zeta")]:
                 issue(cmd, "New session")
                 issue("fresh", answer)
@@ -234,7 +275,9 @@ def run(cli, server, base):
         env.pop("PICPP_ABSENT", None)
         models.write_text(json.dumps(config))
         server.script = ["alpha", "beta", "gamma", "delta", "branched", "right answer",
-                         "reject", "wait", "brief note", "after summary", "after revisit", "epsilon", "zeta"]
+                         "reject", "wait", "brief note", "after summary", "after revisit",
+                         "large-reply" + "x" * 80000, "reject", "wait", "old summary", "turn summary",
+                         "compacted reply", "restored", "epsilon", "zeta"]
         terminal(cli, server, root, dict(env, TERM="dumb"), False, commands=True)
     check(not server.invalid, "invalid request")
 

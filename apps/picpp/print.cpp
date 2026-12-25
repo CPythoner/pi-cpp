@@ -132,6 +132,27 @@ std::string preview(const std::string& value) {
     return text;
 }
 
+// Do all model work off the terminal thread. Only the caller may commit the result.
+template <typename Work>
+bool runSummary(Work work) {
+    auto cancel = std::make_shared<ai::CancellationToken>();
+    auto task = std::async(std::launch::async, std::move(work), cancel);
+    while (task.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready) {
+        if (interrupted()) {
+            cancel->request();
+            break;
+        }
+    }
+    task.wait();
+    if (consumeCancel()) {
+        writeLine("Cancelled");
+        return false;
+    }
+    if (interrupted()) return false;
+    task.get();
+    return true;
+}
+
 void showTree(const SessionDocument& doc) {
     if (doc.entries.empty()) writeLine("Empty session.");
     if (!doc.leaf && !doc.entries.empty()) writeLine("* Before root");
@@ -239,30 +260,34 @@ int runSession(const Options& options) {
 
     auto command = [&](const ReplInput& line) {
         using Kind = ReplInput::Kind;
-        if (line.kind == Kind::Navigate || line.kind == Kind::Summarize) {
+        if (line.kind == Kind::Compact || line.kind == Kind::Navigate || line.kind == Kind::Summarize) {
             if (!store) throw std::runtime_error("session commands disabled by --no-session");
-            std::optional<BranchSummary> summary;
-            if (line.kind == Kind::Summarize) {
-                auto cancel = std::make_shared<ai::CancellationToken>();
-                auto task = std::async(std::launch::async, [&] {
-                    return generateBranchSummary(store->document(), line.text, cfg, cancel);
-                });
-                while (task.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready) {
-                    if (interrupted()) {
-                        cancel->request();
-                        break;
-                    }
-                }
-                task.wait();
-                if (consumeCancel()) return writeLine("Cancelled");
-                if (interrupted()) return;
-                summary = task.get();
-            }
             agent::AgentOptions history;
-            history.initialMessages = store->navigate(line.text, summary).messages;
+            std::optional<BranchSummary> summary;
+            std::optional<CompactionEntry> compacted;
+            if (line.kind == Kind::Compact) {
+                CompactionOptions options;
+                options.customInstructions = line.text;
+                if (!runSummary([&](auto token) {
+                        compacted = generateCompaction(store->document(), cfg, options, token);
+                    })) return;
+                store->appendCompaction(*compacted);
+                history.initialMessages = store->document().context().messages;
+            } else {
+                if (line.kind == Kind::Summarize && !runSummary([&](auto token) {
+                        summary = generateBranchSummary(store->document(), line.text, cfg, token);
+                    })) return;
+                history.initialMessages = store->navigate(line.text, summary).messages;
+            }
             const auto count = history.initialMessages.size();
             runtime = makeAgent(cfg, std::move(history));
             saved = count;
+            if (compacted) {
+                writeLine("Compacted " + std::to_string(compacted->tokensBefore) +
+                          " estimated tokens. Retained " + std::to_string(count - 1) +
+                          " messages plus summary" + (store->file().empty() ? " in memory." : "."));
+                return;
+            }
             if (summary)
                 writeLine(store->file().empty() ? "Summary saved in memory. Selected branch."
                                                 : "Summary saved. Selected branch.");

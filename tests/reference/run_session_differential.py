@@ -40,6 +40,38 @@ def cases(fixture):
     yield "recompact", "\n".join(lines + [json.dumps(again)])
 
 
+def compaction_cases(cpp_prefix):
+    header, user, reply, metadata = map(json.loads, cpp_prefix.splitlines())
+    # Build on actual C++ assistant wire fields. Keep every ID local to one fixture.
+    base = [header, user, reply]
+    tail = dict(user, id="tail", parentId=reply["id"], message=dict(user["message"], content="中文😀abcd"))
+    yield "short", base, 20000
+    yield "exact", base + [tail], 2
+    yield "split", base + [tail], 3
+    yield "metadata", base + [metadata, dict(tail, parentId=metadata["id"])], 1
+    branch = dict(tail, id="sibling", message=dict(tail["message"], content="not on path"))
+    yield "sibling", base + [branch, tail], 1
+    usage = dict(reply["message"]["usage"], totalTokens=101)
+    measured = dict(reply, message=dict(reply["message"], usage=usage))
+    yield "measured", [header, user, measured, tail], 1
+    failed = dict(reply, message=dict(measured["message"], stopReason="error"))
+    yield "ignore-errors", [header, user, failed, tail], 1
+    image = dict(user, message=dict(user["message"], content=[dict(type="image", data="YQ==", mimeType="image/png")]))
+    yield "image", [header, image, reply, tail], 1
+    prior = dict(metadata, id="prior", type="compaction", firstKeptEntryId=reply["id"], summary="earlier",
+                 tokensBefore=10)
+    yield "already", base + [prior], 1
+    yield "repeat", base + [prior, dict(tail, parentId="prior")], 1
+    tool = dict(type="toolCall", name="read", id="tc", arguments=dict(path="notes.txt"))
+    action = dict(reply, message=dict(reply["message"], content=[tool]))
+    result = dict(user, id="result", parentId=reply["id"], message=dict(
+        role="toolResult", toolCallId="tc", toolName="read", isError=False, timestamp=5,
+        content=[dict(type="text", text="data" * 10)]))
+    end = dict(reply, id="end", parentId="result")
+    yield "tool-result", [header, user, action, result, end], 4
+    yield "tool-call", [header, user, action, result, end], 12
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pi-root", type=Path, required=True)
@@ -125,6 +157,28 @@ def main():
             if not Path(task["file"]).read_bytes().startswith(source):
                 raise RuntimeError("navigation rewrote original bytes")
         print(f"PASS navigation: {len(tasks)} abandoned paths, summary rows and contexts")
+        tasks, snapshots = [], {}
+        for name, entries, keep in compaction_cases(cpp_prefix):
+            path = cwd / f"compact-{name}.jsonl"
+            snapshots[path] = "".join(json.dumps(row) + "\n" for row in entries).encode()
+            path.write_bytes(snapshots[path])
+            tasks.append(dict(file=str(path), keep=keep))
+        reference = run([*ts, "compact"], tasks)
+        for path, data in snapshots.items():
+            path.write_bytes(data)
+        observed = run([cpp, "compact"], tasks)
+        if len(observed) != len(tasks) or len(reference) != len(tasks):
+            raise RuntimeError("missing compaction comparisons")
+        for path, pi, result in zip(snapshots, reference, observed):
+            # The SDK projects absent optional tool details as JSON null. The source stays byte-identical.
+            for msg in pi["messages"] if pi else []:
+                if msg["role"] == "toolResult":
+                    msg.setdefault("details", None)
+            if result != pi:
+                raise RuntimeError(f"{path.name}: C++ {result!r} != pi {pi!r}")
+            if not path.read_bytes().startswith(snapshots[path]):
+                raise RuntimeError("compaction rewrote the original bytes")
+        print(f"PASS compact: {len(tasks)} cut points, usage estimates, v3 rows and contexts")
         print(f"PASS session: {len(files)} wire cases, {len(files) - 1} contexts and trees")
 
 

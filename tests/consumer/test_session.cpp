@@ -453,4 +453,141 @@ TEST_CASE("branch summary request uses only the abandoned branch and never invok
     CHECK(s.document().entries.size() == 5);
     CHECK_FALSE(generateBranchSummary(s.document(), s.document().entries.back().wire.at("id"), cfg));
 }
+
+TEST_CASE("manual compaction preserves the active suffix, refreshes a prior summary and detects stale results") {
+    Project p;
+    auto s = SessionStore::create(p.file, p.root, "compact");
+    CHECK_FALSE(prepareCompaction(s.document()));
+    auto first = s.appendMessage(ai::UserMessage{"history", 1});
+    ai::AssistantMessage answer;
+    answer.content = {ai::TextContent{"done", {}}};
+    answer.usage.totalTokens = 40;
+    s.appendMessage(answer);
+    const auto keep = s.appendMessage(ai::UserMessage{"保留😀", 2});
+    CHECK_FALSE(prepareCompaction(s.document()));
+    const auto plan = prepareCompaction(s.document(), 1);
+    REQUIRE(plan);
+    CHECK(plan->tokensBefore == 41);
+    CHECK(plan->firstKeptEntryId == keep);
+    CHECK(plan->history.size() == 2);
+    CHECK(plan->turnPrefix.empty());
+    agent::AgentLoopConfig config;
+    CompactionOptions options;
+    options.keepRecentTokens = 1;
+    options.customInstructions = "focus";
+    int calls = 0;
+    config.streamFn = [&](const ai::Model&, const ai::Context& ctx, const ai::StreamOptions& opts) {
+        ++calls;
+        CHECK(ctx.tools.empty());
+        CHECK(opts.maxTokens == 13107);
+        const auto text = Json(ctx.messages).dump();
+        CHECK(text.find("focus") != std::string::npos);
+        if (calls == 1) {
+            CHECK(text.find("history") != std::string::npos);
+            CHECK(text.find("保留") == std::string::npos);
+        } else {
+            CHECK(text.find("summary-one") != std::string::npos);
+            CHECK(text.find("保留") != std::string::npos);
+            CHECK(text.find("new tail") == std::string::npos);
+        }
+        ai::AssistantMessageEventStream stream;
+        ai::AssistantMessage reply;
+        reply.content = {ai::TextContent{calls == 1 ? "summary-one" : "summary-two", {}}};
+        stream.push(ai::EvDone{ai::StopReason::Stop, reply});
+        return stream;
+    };
+    const auto original = readFile(p.file);
+    CHECK_THROWS(generateCompaction(s.document(), config));
+    auto cancel = std::make_shared<ai::CancellationToken>();
+    cancel->request();
+    CHECK_THROWS(generateCompaction(s.document(), config, options, cancel));
+    CHECK(calls == 0);
+    auto row = generateCompaction(s.document(), config, options);
+    CHECK(readFile(p.file) == original);
+    auto bad = row;
+    bad.firstKeptEntryId = "invalid";
+    CHECK_THROWS(s.appendCompaction(bad));
+    bad = row;
+    bad.summary = "  ";
+    CHECK_THROWS(s.appendCompaction(bad));
+    CHECK(readFile(p.file) == original);
+    auto stale = s;
+    const auto id = s.appendCompaction(row);
+    CHECK_THROWS(stale.appendCompaction(row));
+    CHECK_THROWS(s.appendCompaction(row));
+    CHECK(readFile(p.file).find(original) == 0);
+    CHECK_FALSE(prepareCompaction(s.document(), 1));
+    auto restored = SessionStore::open(p.file, p.root);
+    const auto& wire = restored.document().entries.back().wire;
+    CHECK(wire.at("type") == "compaction");
+    CHECK(wire.at("id") == id);
+    CHECK(wire.at("parentId") == keep);
+    CHECK(wire.at("tokensBefore") == 41);
+    CHECK(wire.at("fromHook") == false);
+    CHECK(wire.at("details").at("readFiles").empty());
+    auto messages = restored.document().context().messages;
+    REQUIRE(messages.size() == 2);
+    CHECK(std::get<agent::CompactionSummaryMessage>(messages.front()).summary == "summary-one");
+    restored.appendMessage(ai::UserMessage{"new tail", 3});
+    auto again = generateCompaction(restored.document(), config, options);
+    auto prior = restored;
+    prior.navigate(first);
+    CHECK_THROWS(prior.appendCompaction(again));
+    restored.appendCompaction(again);
+    messages = restored.document().context().messages;
+    REQUIRE(messages.size() == 2);
+    CHECK(std::get<agent::CompactionSummaryMessage>(messages.front()).summary == "summary-two");
+    CHECK(calls == 2);
+    CHECK(restored.navigate(id).messages.size() == 2);
+    CHECK(restored.document().branch(first).size() == 1);
+}
+
+TEST_CASE("split turn compaction keeps the tool group intact and never commits a partial result") {
+    Project p;
+    auto s = SessionStore::inMemory(p.root, "tool-turn");
+    s.appendMessage(ai::UserMessage{"old", 1});
+    s.appendMessage(ai::UserMessage{"request", 2});
+    ai::AssistantMessage action;
+    action.content = {ai::ToolCall{"tc", "read", {{"path", "example.txt"}}, {}}};
+    s.appendMessage(action);
+    s.append({{"type", "message"}, {"message", {{"role", "toolResult"}, {"timestamp", 3},
+              {"toolCallId", "tc"}, {"toolName", "read"}, {"isError", false},
+              {"content", Json::array({{{"type", "text"}, {"text", "result data"}}})}}}});
+    ai::AssistantMessage final;
+    final.content = {ai::TextContent{"kept-msg", {}}};
+    auto keep = s.appendMessage(final);
+    auto plan = prepareCompaction(s.document(), 3);
+    REQUIRE(plan);
+    CHECK(plan->firstKeptEntryId == keep);
+    CHECK(plan->history.size() == 1);
+    CHECK(plan->turnPrefix.size() == 3);
+    CompactionOptions options;
+    options.keepRecentTokens = 3;
+    agent::AgentLoopConfig cfg;
+    int calls = 0;
+    cfg.streamFn = [&](const ai::Model&, const ai::Context& ctx, const ai::StreamOptions&) {
+        const auto text = Json(ctx.messages).dump();
+        CHECK(ctx.tools.empty());
+        CHECK(text.find("kept-msg") == std::string::npos);
+        ++calls;
+        if (calls % 2 == 0) CHECK(text.find("result data") != std::string::npos);
+        ai::AssistantMessageEventStream stream;
+        ai::AssistantMessage msg;
+        msg.content = {ai::TextContent{calls % 2 ? "earlier" : "prefix", {}}};
+        stream.push(ai::EvDone{calls == 2 ? ai::StopReason::Length : ai::StopReason::Stop, msg});
+        return stream;
+    };
+    auto before = s.document().dump();
+    CHECK_THROWS(generateCompaction(s.document(), cfg, options));
+    CHECK(s.document().dump() == before);
+    auto result = generateCompaction(s.document(), cfg, options);
+    auto invalid = result;
+    invalid.firstKeptEntryId = s.document().entries.at(3).wire.at("id").get<std::string>();
+    CHECK_THROWS(s.appendCompaction(invalid));
+    CHECK(s.document().dump() == before);
+    CHECK(result.details.at("readFiles") == Json::array({"example.txt"}));
+    CHECK(result.summary.find("earlier") != std::string::npos);
+    CHECK(result.summary.find("prefix") != std::string::npos);
+    CHECK(calls == 4);
+}
 } // namespace

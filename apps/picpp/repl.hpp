@@ -6,7 +6,7 @@
 namespace picpp {
 
 struct ReplInput {
-    enum class Kind { Prompt, Model, New, Save, Tree, Navigate, Summarize, Fork };
+    enum class Kind { Prompt, Model, New, Save, Tree, Navigate, Summarize, Fork, Compact };
     Kind kind;
     std::string text;
 };
