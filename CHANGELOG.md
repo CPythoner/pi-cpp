@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- v0.1.2 修复 macOS 上 Bash 子进程偶发以 126 退出的问题。父进程已建立独立进程组时，子进程核实组 ID 后继续执行。见[候选包验收](docs/closeout/v0.1.2.md)。
+
 - v0.1.2 新增 SDK 的 `scanSessionFile`，可逐条检查 v3 日志。打开和追加时按块读取并校验历史内容。会话上限从 32 MiB 提高到 256 MiB，单行须小于 32 MiB。超过旧上限的日志无法用 v0.1.1 打开。见[内存实测](docs/design/v0.1.2.md#长会话验收)。
 
 - v0.1.2 增加 `/session` 和 SDK 的 `getSessionStats`，分别显示活动消息的累计用量、已记录费用和模型窗口占用。`models.json` 支持按模型配置输入、输出和缓存读写单价。
