@@ -14,7 +14,7 @@
 6. [v0.0.4 工具设计](design/v0.0.4.md)和[验收记录](closeout/v0.0.4.md)列出 SDK 工具行为和发布证据。
 7. [v0.1.0 设计](design/v0.1.0.md)和[验收记录](closeout/v0.1.0.md)覆盖 print、配置、会话与 SDK 安装。
 8. [v0.1.1 设计](design/v0.1.1.md)和[验收记录](closeout/v0.1.1.md)覆盖行式交互、会话恢复和跨版本读写。
-9. [v0.1.2 设计与复测](design/v0.1.2.md)记录 S03 / TERM-02 的会话树、问题分叉与旧版互读。
+9. [v0.1.2 设计与复测](design/v0.1.2.md)记录 S03 / TERM-02 的会话树、问题分叉、上下文压缩与旧版互读。
 10. 再按主题阅读 `architecture/` 与 `engineering/`。
 
 ## 2. 文档分类
@@ -26,6 +26,7 @@
 - [Cancellation 并发与生命周期](architecture/cancellation.md)
 - [EventStream 事件流语义](architecture/event-stream.md)
 - [Provider Runtime 分层](architecture/provider-runtime.md)
+- [上下文的构建、恢复与压缩](architecture/context.md)涵盖模型请求、会话树、摘要、用量判断和单次溢出恢复。
 
 后续 Agent runLoop、tool execution、Session、TUI/RPC 如果形成跨版本稳定约束，也应在这里沉淀，而不是只写进某个版本设计文档。
 
