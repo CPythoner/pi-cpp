@@ -57,7 +57,7 @@ pi::coding_agent
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 | v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
-| v0.1.2 | Session tree + compaction | [开发中，支持会话树、分叉和分支摘要](docs/design/v0.1.2.md) |
+| v0.1.2 | Session tree + compaction | [开发中，支持会话树、分叉、分支摘要和手动压缩](docs/design/v0.1.2.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -218,6 +218,16 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 3. 看到 `Forked session` 后，直接输入修改后的问题。新会话会保留原问题之前的上下文，沿用当前模型和工具。原问题、后续回答和其他分支不会发给模型。
 
 新文件保存在原文件所在目录，原文件仍可用 `--session FILE` 恢复。C++ 宿主可用 `SessionStore::navigate()` 在原会话切换位置，也可调用 `SessionDocument::tree()` 和 `SessionStore::forkBefore(entryId, newId)`。后者返回内存快照，调用 `saveAs` 可写入新文件。详见 [S03 / TERM-02](docs/design/v0.1.2.md)。
+
+### 在 v0.1.2 开发分支手动压缩上下文
+
+在交互终端输入 `/compact`，也可补充希望保留的内容，例如 `/compact 保留接口约定、失败用例和下一步`。默认从当前分支末尾向前保留约 20,000 个估计 token，按完整消息切分。历史太短或刚压缩过时不会调用模型。
+
+当前模型会收到较早的对话、已有摘要、相关工具输出片段和可见的 Bash 输出。切分发生在一轮中间时，可能分别请求两次摘要。请先确认这些内容可以发送给该模型。生成期间可按 Ctrl+C 取消。取消或模型失败时不会写入压缩记录。
+
+看到 `Compacted` 后可以继续提问。后续请求使用摘要和保留的消息。已保存的会话只追加一条 `compaction` 记录，原文件不会变小，仍可用 `/tree` 回到压缩前的位置。内存会话需用 `/save` 保存。`--no-session` 禁用此命令。当前版本不会自动压缩。
+
+C++ 宿主可用 `prepareCompaction` 预览切点，调用 `generateCompaction` 取得 `CompactionEntry`，再用 `SessionStore::appendCompaction` 写入，并从 `store.document().context()` 取回新上下文。
 
 ### 运行 print 命令行
 

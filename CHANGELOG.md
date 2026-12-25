@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- v0.1.2 增加交互命令 `/compact [补充要求]` 和 C++ SDK 的 `CompactionEntry`。可手动概括当前分支的早期历史，保留最近消息。成功时只追加一条 v3 记录，摘要请求失败或取消时原会话保持不变。
 - v0.1.2 支持 `/tree ID` 同文件选支和 `/tree ID --summarize` 可选分支摘要。纯切换不写盘，生成摘要或继续对话时仅追加新记录。SDK 增加当前位置、离开路径查询、选支和独立模型摘要请求。
 - v0.1.2 增加 `/tree` 和 `/fork <entryId>`，可从指定用户问题之前另开会话。行式终端要求先保存原会话，分叉后手动输入替代问题。
 - C++17 SDK 增加 `SessionTreeNode`、`SessionDocument::tree()` 和 `SessionStore::forkBefore()`。树按深度优先顺序返回扁平索引，分叉仅保留所选父链及其生效标签。见 [S03 / TERM-02](docs/design/v0.1.2.md)。
