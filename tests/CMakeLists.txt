@@ -137,6 +137,9 @@ if(PROJECT_IS_TOP_LEVEL)
         add_test(NAME test_repl COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_repl.py" $<TARGET_FILE:picpp>)
         set_tests_properties(test_repl PROPERTIES TIMEOUT 60)
+        add_test(NAME test_resume COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_resume.py" $<TARGET_FILE:picpp>)
+        set_tests_properties(test_resume PROPERTIES TIMEOUT 60)
         add_test(NAME test_install COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/install/check.py"
             --cmake "${CMAKE_COMMAND}" --build "${PROJECT_BINARY_DIR}" --config "$<CONFIG>"

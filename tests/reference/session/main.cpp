@@ -32,6 +32,14 @@ int main(int argc, char** argv) {
         auto doc = parseSession({std::istreambuf_iterator<char>(input), {}});
         Json out{{"jsonl", doc.dump()}};
         if (doc.skippedLines.empty()) {
+            auto branch = [&](const std::optional<std::string>& id) {
+                Json ids = Json::array();
+                for (auto index : doc.branch(id)) ids.push_back(doc.entries[index].wire.at("id"));
+                out["branches"].push_back(std::move(ids));
+            };
+            branch(std::nullopt);
+            for (const auto& entry : doc.entries) branch(entry.wire.at("id").get<std::string>());
+            branch("missing");
             auto context = doc.context();
             out["thinkingLevel"] = context.thinkingLevel;
             out["model"] = nullptr;

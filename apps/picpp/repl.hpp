@@ -5,11 +5,17 @@
 
 namespace picpp {
 
+struct ReplInput {
+    enum class Kind { Prompt, Model, New, Save };
+    Kind kind;
+    std::string text;
+};
+
 // Only the prompt and tool labels can emit terminal styling.
 class Repl {
 public:
     explicit Repl(bool color) : color_(color) {}
-    std::optional<std::string> next(const std::string& model) const;
+    std::optional<ReplInput> next() const;
     void render(const pi::agent::AgentEvent& event);
     void finish();
 

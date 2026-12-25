@@ -18,7 +18,8 @@ std::string terminalText(const std::string& text) {
     return safe;
 }
 
-std::optional<std::string> Repl::next(const std::string& model) const {
+std::optional<ReplInput> Repl::next() const {
+    using Kind = ReplInput::Kind;
     for (;;) {
         writeText(color_ ? "\033[36mpicpp\033[0m> " : "picpp> ");
         auto line = readTerminalLine();
@@ -29,15 +30,27 @@ std::optional<std::string> Repl::next(const std::string& model) const {
         if (!line) return {};
         const auto first = line->find_first_not_of(" \t");
         if (first == std::string::npos) continue;
-        if ((*line)[first] != '/') return line;
-        const auto cmd = line->substr(first, line->find_last_not_of(" \t") - first + 1);
-        if (cmd == "/exit") return {};
-        if (cmd == "/help")
-            writeLine("/model  Show current model\n/exit   Quit\nCtrl+C  Cancel current turn");
-        else if (cmd == "/model")
-            writeLine(terminalText(model));
-        else
-            writeLine("Unknown command. Try /help.");
+        if ((*line)[first] != '/') return ReplInput{Kind::Prompt, std::move(*line)};
+        const auto end = line->find_first_of(" \t", first);
+        const auto cmd = line->substr(first, end - first);
+        const auto start = line->find_first_not_of(" \t", end);
+        std::string arg;
+        if (start != std::string::npos)
+            arg = line->substr(start, line->find_last_not_of(" \t") - start + 1);
+        if (cmd == "/model") return ReplInput{Kind::Model, std::move(arg)};
+        if (cmd == "/save") return ReplInput{Kind::Save, std::move(arg)};
+        if (arg.empty()) {
+            if (cmd == "/exit") return {};
+            if (cmd == "/clear" || cmd == "/new") return ReplInput{Kind::New, {}};
+            if (cmd == "/help") {
+                writeLine("/model [ID]   Show or switch model (keeps history)\n"
+                          "/new, /clear  Start fresh in memory; unsaved history is discarded\n"
+                          "/save [FILE]  Save and keep appending; never overwrite a file\n"
+                          "/exit         Quit\nCtrl+C        Cancel current turn");
+                continue;
+            }
+        }
+        writeLine("Unknown command or invalid arguments. Try /help.");
     }
 }
 

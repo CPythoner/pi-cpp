@@ -11,7 +11,10 @@ struct Options {
     bool json = false;
     bool projectInstructions = false;
     bool approvalInput = false;
-    std::filesystem::path config, session, bash;
+    bool continueRecent = false;
+    bool noSession = false;
+    std::string resume;
+    std::filesystem::path config, session, sessionDir, bash;
     std::string provider, model;
     std::vector<std::string> tools{"read"};
     std::vector<std::string> prompts;

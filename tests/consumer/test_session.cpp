@@ -235,4 +235,58 @@ TEST_CASE("restoring history does not replay a write or leak assistant diagnosti
     CHECK_FALSE(fs::exists(p.root / "target"));
     CHECK(store.document().entries.size() == 4);
 }
+
+TEST_CASE("branch indices follow ancestors from a selected row and exclude siblings") {
+    auto doc = parseSession(readFile(PI_SESSION_FIXTURE));
+    auto active = doc.branch();
+    REQUIRE(active.size() == 10);
+    CHECK(active.back() == 10);
+    CHECK(active[8] == 8);
+    const auto sibling = doc.branch("0000000a");
+    REQUIRE_FALSE(sibling.empty());
+    CHECK(sibling.front() == 0);
+    CHECK(sibling.back() == 9);
+    CHECK(doc.branch("missing").empty());
+}
+
+TEST_CASE("memory sessions save exclusively and copies retain entry ids and unknown fields") {
+    Project p;
+    auto store = SessionStore::inMemory(p.root, "mem");
+    CHECK(store.file().empty());
+    store.append({{"type", "custom"}, {"customType", "sample"}, {"data", {{"opaque", 42}}}});
+    store.appendMessage(ai::UserMessage{"中文", 50});
+    CHECK_FALSE(fs::exists(p.file));
+    auto disk = store.saveAs(p.file, "mem");
+    const auto before = readFile(p.file);
+    CHECK(before == store.document().dump());
+    CHECK_THROWS(disk.saveAs(p.file, "other"));
+    CHECK_THROWS(disk.saveAs(p.base / "dup.jsonl", "mem"));
+    CHECK(readFile(p.file) == before);
+    auto copy = disk.saveAs(p.base / "copy.jsonl", "other");
+    CHECK(copy.document().entries.at(0).wire == disk.document().entries.at(0).wire);
+    copy.appendMessage(ai::UserMessage{"more", 51});
+    CHECK(readFile(p.file) == before);
+    CHECK(SessionStore::find(p.base, p.root, "mem")->file() == fs::absolute(p.file));
+    CHECK_FALSE(SessionStore::find(p.base, p.base, "mem"));
+    CHECK_FALSE(SessionStore::find(p.base, p.root, "missing"));
+    fs::copy_file(p.file, p.base / "dup.jsonl");
+    CHECK_THROWS(SessionStore::find(p.base, p.root, "mem"));
+}
+
+TEST_CASE("snapshot rejects credential fields, damaged documents and stale sources") {
+    Project p;
+    auto dest = p.base / "out.jsonl";
+    auto memory = SessionStore::inMemory(p.root, "test");
+    memory.append({{"type", "custom"}, {"customType", "x"}, {"data", {{"apiKey", "fake"}}}});
+    CHECK_THROWS(memory.saveAs(dest, "test"));
+    auto disk = SessionStore::create(p.file, p.root, "old");
+    auto writer = SessionStore::open(p.file, p.root);
+    writer.append({{"type", "session_info"}, {"name", "newer"}});
+    CHECK_THROWS(disk.saveAs(dest, "copy"));
+    p.put(readFile(p.file) + "{truncated\n");
+    auto damaged = SessionStore::open(p.file, p.root);
+    CHECK_THROWS(damaged.saveAs(dest, "copy"));
+    CHECK_THROWS(damaged.document().branch());
+    CHECK_FALSE(fs::exists(dest));
+}
 } // namespace

@@ -1,4 +1,5 @@
 """Exercise the line interface via a real terminal and a loopback model."""
+import json
 import os
 from pathlib import Path
 import select
@@ -10,14 +11,15 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 
-from test_print import Handler, call, check, setup, users
+from test_print import Handler, KEY, call, check, rows, setup, users
 
 
-def terminal(cli, server, root, env, color):
+def terminal(cli, server, root, env, color, commands=False, no_session=False):
     import pty
 
     master, slave = pty.openpty()
-    proc = subprocess.Popen([cli], stdin=slave, stdout=slave, stderr=slave, cwd=root, env=env)
+    args = [cli, "--no-session"] if no_session else [cli]
+    proc = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, cwd=root, env=env)
     os.close(slave)
     pending = b""
 
@@ -65,6 +67,47 @@ def terminal(cli, server, root, env, color):
             server.release.set()
             send("again")
             check(b"resumed" in expect("> "), "cancel killed REPL")
+        if no_session:
+            blocked = root / "unsaved.jsonl"
+            send("/save " + str(blocked))
+            check(b"disabled" in expect("> ") and not blocked.exists(), "explicit no-session")
+        if commands:
+            def issue(line, expected):
+                send(line)
+                result = expect("> ")
+                check(expected.encode() in result and KEY.encode() not in result, result)
+
+            issue("first turn", "alpha")
+            issue("/model local/group/fast", "Model: local/group/fast")
+            issue("/model missing", "Error")
+            issue("/model unavailable/offline", "Missing API key")
+            issue("/new extra", "Unknown")
+            issue("/model", "local/group/fast")
+            issue("next turn", "beta")
+            check(server.requests[1]["model"] == "group/fast" and
+                  len(users(server.requests[1])) == 2, "switch lost history or model")
+            issue("/save", "Saved")
+            directory = Path(env["PICPP_CONFIG_DIR"]) / "sessions"
+            saved, = directory.glob("*.jsonl")
+            data = rows(saved.read_bytes())
+            check([r["modelId"] for r in data if r["type"] == "model_change"] ==
+                  ["default", "group/fast"], "model log")
+            issue("/save " + str(saved), "Error")
+            issue("after conflict", "gamma")
+            original = saved.read_bytes()
+            check(b"gamma" in original and KEY.encode() not in original, "detached on error")
+            copy = root.parent / "另存 file.jsonl"
+            issue("/save " + str(copy), "Saved")
+            check(rows(copy.read_bytes())[0]["id"] != data[0]["id"], "copy ID")
+            issue("after copy", "delta")
+            check(b"delta" in copy.read_bytes() and saved.read_bytes() == original, "wrong target")
+            snapshot = copy.read_bytes()
+            for cmd, answer in [("/clear", "epsilon"), ("/new", "zeta")]:
+                issue(cmd, "New session")
+                issue("fresh", answer)
+                check(len(users(server.requests[-1])) == 1 and
+                      server.requests[-1]["model"] == "group/fast", "reset")
+            check(copy.read_bytes() == snapshot and not server.script, "reset modified old log")
         send("/exit")
         check(proc.wait(timeout=5) == 0, "exit")
     finally:
@@ -101,8 +144,17 @@ def run(cli, server, base):
         server.script = [("第一段", "\x1b[2J第二段"), call("read", path="AGENTS.md"), "verified", "wait", "resumed"]
         terminal(cli, server, root, dict(env, TERM="xterm-256color"), True)
         terminal(cli, server, root, dict(env, TERM="dumb"), False)
-        terminal(cli, server, root, dict(env, TERM="xterm", NO_COLOR="1"), False)
+        terminal(cli, server, root, dict(env, TERM="xterm", NO_COLOR="1"), False, no_session=True)
         check(len(server.requests) == 5 and not server.script, "wrong request count")
+        server.requests = []
+        models = Path(env["PICPP_CONFIG_DIR"]) / "models.json"
+        config = json.loads(models.read_text())
+        config["providers"]["unavailable"] = dict(config["providers"]["local"],
+                                                   models=[{"id": "offline"}], apiKey="$PICPP_ABSENT")
+        env.pop("PICPP_ABSENT", None)
+        models.write_text(json.dumps(config))
+        server.script = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
+        terminal(cli, server, root, dict(env, TERM="dumb"), False, commands=True)
     check(not server.invalid, "invalid request")
 
 
