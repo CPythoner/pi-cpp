@@ -58,7 +58,7 @@ pi::coding_agent
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 | v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
 | v0.1.2 | Session tree + compaction | [会话树、分叉、压缩、用量与长日志](docs/design/v0.1.2.md) · [验收记录](docs/closeout/v0.1.2.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) |
-| v0.1.3 | Anthropic + model catalog | [开发中，已接入 Anthropic Messages 与模型目录](docs/design/v0.1.3.md) |
+| v0.1.3 | Anthropic + model catalog | [开发中，已接入 Anthropic Messages、模型目录和跨协议切换](docs/design/v0.1.3.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -244,7 +244,7 @@ int main() {
 
 | 命令 | 效果 |
 | --- | --- |
-| `/model team/group/fast` | 按唯一 ID 或 provider/ID 切换。保留历史，下次请求会把上下文发给新模型。仅本次运行生效。 |
+| `/model team/group/fast` | 按唯一 ID 或 provider/ID 切换。保留历史，下次请求会把上下文发给新模型。记录切换，不更改默认模型。 |
 | `/session` | 查看当前会话、消息和工具计数、token 用量、费用与上下文占用。 |
 | `/save` | 首次保存到配置目录下的 `sessions`，显示会话 ID 和文件路径。此后每轮追加。已有文件时仅显示当前 ID。 |
 | `/save 备份 1.jsonl` | 整行剩余文字作为路径，无需引号。独占创建文件并切换到新文件，目标已存在时拒绝覆盖。 |
@@ -260,7 +260,39 @@ int main() {
 
 将 `SESSION_ID` 换成 `/save` 显示的完整 ID。`--continue` 按文件修改时间恢复最近一次会话，找不到匹配时新建文件。`--resume` 只接受唯一完整 ID。两个选项都只查找当前工作区在指定目录下的直属 `.jsonl` 文件，默认目录是可信配置目录下的 `sessions`。选中的文件损坏时会停止。已知完整路径时可直接用 `--session FILE` 新建或恢复。上述三种入口与 `--no-session` 互斥，后者还会禁用 `/save`。
 
-恢复不会重放旧工具。模型和权限取自本次启动参数和受信配置，指定 `--model` 可覆盖默认模型。会话文件为明文，请使用私有目录。
+恢复不会重放旧工具。默认按本次启动参数和可信配置选择模型，指定 `--model` 可覆盖默认模型。会话文件为明文，请使用私有目录。
+
+### 切换和恢复模型（v0.1.3 开发分支）
+
+交互时输入 `/model` 查看当前模型，输入 `/model 提供方/模型ID` 切换。切换不会发送请求，下一次提问或摘要会把活动历史交给新模型。跨模型时，可见思考会转为普通文本，隐藏块、思考签名和工具签名会从请求中移除。切换前请确认新提供方可以接收这段对话和工具输出。
+
+如需恢复已保存的模型，请对可信会话使用以下命令之一。
+
+```sh
+./build/release/picpp --continue --restore-model
+./build/release/picpp --resume SESSION_ID --restore-model
+./build/release/picpp --session /path/to/private/session.jsonl --restore-model
+```
+
+`--restore-model` 使用当前分支最后一次模型切换或助手回复中的提供方和模型 ID，按本机 `models.json` 解析协议、地址和凭据。工具权限由本次启动决定。不能与 `--model` 同用。找不到会话、模型或凭据时会停止，不新建会话或回退到其他模型。
+
+SDK 宿主可在两轮之间调用 [Agent::switchModel](include/pi/agent/agent.hpp)。以下函数接收已有的 Agent 和对应的会话。仅在新凭据检查通过后追加一条 `model_change`。写入抛出异常时保留原模型，磁盘写入失败后须重新打开会话确认文件状态。
+
+```cpp
+#include <pi/coding-agent/session.hpp>
+#include <utility>
+
+void switchTo(pi::agent::Agent& agent, pi::coding_agent::SessionStore& store,
+              const std::filesystem::path& configDir,
+              const pi::coding_agent::ModelSelection& target) {
+    auto next = pi::coding_agent::loadModelConfig(configDir, target);
+    agent.switchModel(std::move(next), [&](const pi::ai::Model& model) {
+        store.appendModelChange(model);
+    });
+}
+```
+
+完整示例见[双协议测试](tests/reference/test_model_switch.py)与[切换验收](docs/design/v0.1.3.md#切换验收)。
 
 设置 `NO_COLOR=1` 或设置 `TERM=dumb` 可关闭样式。Windows 使用系统控制台的宽字符接口，只有输出已支持虚拟终端序列时才使用颜色。
 
@@ -375,7 +407,9 @@ void runTurn(const std::filesystem::path& root, const std::filesystem::path& fil
     pi::agent::AgentOptions options;
     options.initialMessages = std::move(history.messages);
     config.convertToLlm = sessionToLlm;
-    store.appendModelChange(config.model);
+    if (!history.model || history.model->provider != config.model.provider ||
+        history.model->model != config.model.id)
+        store.appendModelChange(config.model);
     CodingAgent app(root, std::move(config), std::move(options));
     app.agent().prompt(std::move(prompt)).get();
     const auto state = app.agent().state();

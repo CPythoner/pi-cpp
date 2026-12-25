@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- 新增 `Agent::switchModel`。终端 `/model` 保留原有历史和工具，切换时记录 `model_change`，可用 `--restore-model` 恢复已保存的选择。跨模型请求移除签名和隐藏思考，同步转换工具调用与结果 ID。见[使用示例](README.md#切换和恢复模型v013-开发分支)。
 - SDK 可离线查询 pi v0.80.0 的 999 条内置模型记录。SDK 和 CLI 从 `models.json` 的 `modelOverrides` 选择内置项，支持部分价格覆盖。同名自定义模型优先。见[配置示例](README.md#查询和启用内置模型v013-开发分支)。
 - v0.1.3 开发分支增加 [Anthropic Messages](docs/design/v0.1.3.md)。SDK 与 CLI 支持 API key、流式文本、思考签名、工具调用、用量、费用和停止原因。模型仍需显式配置。
 - OpenAI 与 Anthropic 共用 HTTP 请求生命周期管理。最后一个消费端流句柄释放时等待后台请求完成清理。
