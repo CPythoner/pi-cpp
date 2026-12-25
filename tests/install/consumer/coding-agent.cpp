@@ -37,6 +37,10 @@ int main(int argc, char** argv) {
     session.saveAs("../sdk.jsonl", "consumer");
     auto found = SessionStore::find("..", ".", "consumer");
     if (!found || found->document().branch().size() != state.messages.size() + 1) return 1;
+    const auto tree = found->document().tree();
+    if (tree.size() != state.messages.size() + 1 || tree.size() < 2) return 1;
+    const auto id = found->document().entries[tree[1].index].wire.at("id").get<std::string>();
+    if (!found->forkBefore(id, "child").document().context().messages.empty()) return 1;
     auto history = found->document().context();
     const auto& reply = std::get<ai::AssistantMessage>(history.messages.back());
     std::cout << std::get<ai::TextContent>(reply.content.at(0)).text << '\n';

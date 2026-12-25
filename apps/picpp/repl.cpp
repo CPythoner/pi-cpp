@@ -39,13 +39,17 @@ std::optional<ReplInput> Repl::next() const {
             arg = line->substr(start, line->find_last_not_of(" \t") - start + 1);
         if (cmd == "/model") return ReplInput{Kind::Model, std::move(arg)};
         if (cmd == "/save") return ReplInput{Kind::Save, std::move(arg)};
+        if (cmd == "/fork" && !arg.empty()) return ReplInput{Kind::Fork, std::move(arg)};
         if (arg.empty()) {
+            if (cmd == "/tree") return ReplInput{Kind::Tree, {}};
             if (cmd == "/exit") return {};
             if (cmd == "/clear" || cmd == "/new") return ReplInput{Kind::New, {}};
             if (cmd == "/help") {
                 writeLine("/model [ID]   Show or switch model (keeps history)\n"
                           "/new, /clear  Start fresh in memory; unsaved history is discarded\n"
                           "/save [FILE]  Save and keep appending; never overwrite a file\n"
+                          "/tree         List entry IDs and labels (* marks the current leaf)\n"
+                          "/fork ID      Start a new file before a saved user message\n"
                           "/exit         Quit\nCtrl+C        Cancel current turn");
                 continue;
             }

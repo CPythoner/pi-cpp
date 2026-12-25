@@ -40,6 +40,16 @@ int main(int argc, char** argv) {
             branch(std::nullopt);
             for (const auto& entry : doc.entries) branch(entry.wire.at("id").get<std::string>());
             branch("missing");
+            out["tree"] = Json::array();
+            for (const auto& node : doc.tree()) {
+                Json label = nullptr, stamp = nullptr;
+                if (node.labelIndex) {
+                    const auto& row = doc.entries[*node.labelIndex].wire;
+                    label = row.at("label");
+                    stamp = row.at("timestamp");
+                }
+                out["tree"].push_back({doc.entries[node.index].wire.at("id"), node.depth, label, stamp});
+            }
             auto context = doc.context();
             out["thinkingLevel"] = context.thinkingLevel;
             out["model"] = nullptr;

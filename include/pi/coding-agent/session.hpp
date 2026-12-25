@@ -41,6 +41,13 @@ struct SessionContext {
     std::optional<ModelSelection> model;
 };
 
+// Indices refer to the source document. A flat traversal also handles deep histories.
+struct SessionTreeNode {
+    std::size_t index;
+    std::size_t depth;
+    std::optional<std::size_t> labelIndex;
+};
+
 struct SessionDocument {
     SessionHeader header;
     std::vector<SessionEntry> entries;
@@ -48,6 +55,8 @@ struct SessionDocument {
     std::string dump() const;
     // Root-to-entry indices in entries. Defaults to the last row, empty for an unknown id.
     std::vector<std::size_t> branch(const std::optional<std::string>& id = std::nullopt) const;
+    // Preorder, roots in file order and siblings in stable timestamp order.
+    std::vector<SessionTreeNode> tree() const;
     SessionContext context() const;
 };
 
@@ -71,6 +80,9 @@ class SessionStore {
     static std::optional<SessionStore> find(const std::filesystem::path& directory,
                                             const std::filesystem::path& workspace,
                                             const std::optional<std::string>& id = std::nullopt);
+    // Independent in-memory ancestry ending immediately before the given user entry.
+    // The source is unchanged. Persist the result with saveAs if desired.
+    SessionStore forkBefore(const std::string& entryId, const std::string& newId) const;
     // Exclusive snapshot. A disk-backed source requires a different session id.
     SessionStore saveAs(const std::filesystem::path& file, const std::string& id) const;
     const std::filesystem::path& file() const noexcept { return file_; } // empty for memory

@@ -10,6 +10,7 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace pi::coding_agent {
@@ -169,6 +170,26 @@ void checkWriteFields(const Json& value, int depth = 0) {
     }
 }
 
+// pi resolves labels across all branches. Replacing a label keeps its insertion order.
+struct Label {
+    std::size_t order;
+    std::size_t index;
+};
+
+std::unordered_map<std::string, Label> labelsFor(const std::vector<SessionEntry>& entries) {
+    std::unordered_map<std::string, Label> labels;
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        if (entries[i].kind != Kind::Label) continue;
+        const auto& row = entries[i].wire;
+        const auto& target = row.at("targetId").get_ref<const std::string&>();
+        if (!row.contains("label") || row.at("label") == "")
+            labels.erase(target);
+        else
+            labels.try_emplace(target, Label{i, i}).first->second.index = i;
+    }
+    return labels;
+}
+
 std::string newId(const std::vector<SessionEntry>& entries) {
     std::random_device rng;
     for (;;) {
@@ -245,6 +266,43 @@ std::string SessionDocument::dump() const {
     return text;
 }
 
+std::vector<SessionTreeNode> SessionDocument::tree() const {
+    if (!skippedLines.empty()) throw std::runtime_error("cannot traverse damaged session");
+    const auto labels = labelsFor(entries);
+    std::unordered_map<std::string, std::size_t> index;
+    std::vector<std::vector<std::size_t>> children(entries.size());
+    std::vector<std::size_t> roots;
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const auto& row = entries[i].wire;
+        const auto& parent = row.at("parentId");
+        if (parent.is_null())
+            roots.push_back(i);
+        else
+            children[index.at(parent.get_ref<const std::string&>())].push_back(i);
+        require(index.emplace(row.at("id").get<std::string>(), i).second);
+    }
+    std::vector<SessionTreeNode> result;
+    result.reserve(entries.size());
+    std::vector<SessionTreeNode> stack;
+    for (auto it = roots.rbegin(); it != roots.rend(); ++it) stack.push_back({*it, 0, {}});
+    while (!stack.empty()) {
+        auto node = stack.back();
+        stack.pop_back();
+        const auto label = labels.find(entries[node.index].wire.at("id").get_ref<const std::string&>());
+        if (label != labels.end()) node.labelIndex = label->second.index;
+        result.push_back(node);
+        auto& next = children[node.index];
+        if (next.size() > 1) {
+            std::stable_sort(next.begin(), next.end(), [&](auto a, auto b) {
+                return entries[a].timestampMillis < entries[b].timestampMillis;
+            });
+        }
+        for (auto it = next.rbegin(); it != next.rend(); ++it)
+            stack.push_back({*it, node.depth + 1, {}});
+    }
+    return result;
+}
+
 SessionStore::SessionStore(fs::path file, std::string bytes)
     : file_(std::move(file)), bytes_(std::move(bytes)), document_(parseSession(bytes_)) {}
 
@@ -268,6 +326,47 @@ SessionStore SessionStore::create(const fs::path& file, const fs::path& workspac
     store.file_ = location(file);
     detail::writeSessionFile(store.file_, {}, store.bytes_);
     return store;
+}
+
+SessionStore SessionStore::forkBefore(const std::string& entryId, const std::string& newId) const {
+    auto path = document_.branch(entryId);
+    if (path.empty()) throw std::runtime_error("unknown entry id");
+    const auto& target = document_.entries[path.back()];
+    if (target.kind != Kind::Message || target.wire.at("message").at("role") != "user")
+        throw std::runtime_error("fork requires a user message id");
+    path.pop_back();
+
+    auto header = document_.header.wire;
+    if (header.at("id") == newId) throw std::runtime_error("fork needs a new session id");
+    if (!file_.empty()) {
+        if (detail::readSessionFile(file_) != bytes_) throw std::runtime_error("session changed");
+        header["parentSession"] = file_.u8string();
+    } else {
+        header.erase("parentSession");
+    }
+    header["id"] = newId;
+    header["timestamp"] = now();
+    validateHeader(header);
+    auto bytes = header.dump() + "\n";
+    Json parent = nullptr;
+    auto retain = [&](Json row) {
+        row["parentId"] = parent;
+        parent = row.at("id");
+        bytes += row.dump() + "\n";
+    };
+    // Labels can be parents themselves. Re-chain the path first, then add effective labels.
+    const auto labels = labelsFor(document_.entries);
+    std::vector<Label> kept;
+    for (auto i : path) {
+        const auto& entry = document_.entries[i];
+        if (entry.kind == Kind::Label) continue;
+        retain(entry.wire);
+        auto label = labels.find(entry.wire.at("id").get_ref<const std::string&>());
+        if (label != labels.end()) kept.push_back(label->second);
+    }
+    std::sort(kept.begin(), kept.end(), [](auto a, auto b) { return a.order < b.order; });
+    for (auto label : kept) retain(document_.entries[label.index].wire);
+    return SessionStore({}, std::move(bytes));
 }
 
 SessionStore SessionStore::saveAs(const fs::path& file, const std::string& id) const {

@@ -68,6 +68,9 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
             send("again")
             check(b"resumed" in expect("> "), "cancel killed REPL")
         if no_session:
+            for cmd in ["/tree", "/fork missing"]:
+                send(cmd)
+                check(b"disabled" in expect("> "), "session commands disabled")
             blocked = root / "unsaved.jsonl"
             send("/save " + str(blocked))
             check(b"disabled" in expect("> ") and not blocked.exists(), "explicit no-session")
@@ -86,6 +89,8 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
             issue("next turn", "beta")
             check(server.requests[1]["model"] == "group/fast" and
                   len(users(server.requests[1])) == 2, "switch lost history or model")
+            issue("/tree", "user")
+            issue("/fork missing", "/save")
             issue("/save", "Saved")
             directory = Path(env["PICPP_CONFIG_DIR"]) / "sessions"
             saved, = directory.glob("*.jsonl")
@@ -102,6 +107,27 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
             issue("after copy", "delta")
             check(b"delta" in copy.read_bytes() and saved.read_bytes() == original, "wrong target")
             snapshot = copy.read_bytes()
+            turns = [r for r in rows(snapshot) if r.get("message", {}).get("role") == "user"]
+            target = turns[1]["id"]
+            start = len(server.requests)
+            issue("/tree", target)
+            issue("/tree extra", "Unknown")
+            issue("/fork", "Unknown")
+            issue("/fork missing", "Error")
+            issue("/fork " + data[1]["id"], "Error")
+            issue("/fork " + target, "Forked")
+            check(len(server.requests) == start, "command sent to model")
+            issue("replacement", "branched")
+            request = server.requests[-1]
+            check(len(users(request)) == 2 and "alpha" in str(request["messages"]) and
+                  "beta" not in str(request["messages"]) and request["model"] == "group/fast",
+                  "wrong history or model after fork")
+            child, = [p for p in copy.parent.glob("*.jsonl") if p != copy]
+            history = rows(child.read_bytes())
+            check(Path(history[0]["parentSession"]).resolve() == copy.resolve() and
+                  history[0]["id"] != rows(snapshot)[0]["id"] and
+                  target not in [row["id"] for row in history] and
+                  "branched" in str(history[-1]), "wrong fork file")
             for cmd, answer in [("/clear", "epsilon"), ("/new", "zeta")]:
                 issue(cmd, "New session")
                 issue("fresh", answer)
@@ -153,7 +179,7 @@ def run(cli, server, base):
                                                    models=[{"id": "offline"}], apiKey="$PICPP_ABSENT")
         env.pop("PICPP_ABSENT", None)
         models.write_text(json.dumps(config))
-        server.script = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
+        server.script = ["alpha", "beta", "gamma", "delta", "branched", "epsilon", "zeta"]
         terminal(cli, server, root, dict(env, TERM="dumb"), False, commands=True)
     check(not server.invalid, "invalid request")
 

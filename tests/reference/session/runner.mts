@@ -31,5 +31,12 @@ for (const file of files) {
     const manager = SessionManager.open(file);
     const ids = [undefined, ...rows.slice(1).map(row => row.id), "missing"];
     const branches = ids.map(id => manager.getBranch(id).map(entry => entry.id));
-    console.log(JSON.stringify({ file, rows, thinkingLevel, model, branches, llm: convertToLlm(messages) }));
+    const tree = [];
+    const stack = manager.getTree().reverse().map(node => ({ node, depth: 0 }));
+    while (stack.length) {
+        const { node, depth } = stack.pop()!;
+        tree.push([node.entry.id, depth, node.label ?? null, node.labelTimestamp ?? null]);
+        for (const child of node.children.reverse()) stack.push({ node: child, depth: depth + 1 });
+    }
+    console.log(JSON.stringify({ file, rows, thinkingLevel, model, branches, tree, llm: convertToLlm(messages) }));
 }

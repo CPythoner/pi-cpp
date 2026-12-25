@@ -289,4 +289,73 @@ TEST_CASE("snapshot rejects credential fields, damaged documents and stale sourc
     CHECK_THROWS(damaged.document().branch());
     CHECK_FALSE(fs::exists(dest));
 }
+
+TEST_CASE("tree is iterative, chronological among siblings and resolves labels globally") {
+    Project p;
+    auto doc = parseSession(readFile(PI_SESSION_FIXTURE));
+    doc.entries[9].timestampMillis -= 1;
+    const auto tree = doc.tree();
+    REQUIRE(tree.size() == doc.entries.size());
+    CHECK(tree[0].index == 0);
+    REQUIRE(tree[0].labelIndex);
+    CHECK(*tree[0].labelIndex == 5);
+    CHECK(tree[1].index == 9);
+    CHECK(tree[1].depth == 1);
+    CHECK(tree[2].index == 1);
+    CHECK(tree.back().depth == 9);
+    auto memory = SessionStore::inMemory(p.root, "memory");
+    CHECK(memory.document().tree().empty());
+    const auto first = memory.appendMessage(ai::UserMessage{"first", 1});
+    memory.append({{"type", "label"}, {"targetId", first}, {"label", "one"}});
+    memory.append({{"type", "label"}, {"targetId", first}});
+    CHECK_FALSE(memory.document().tree().front().labelIndex);
+    doc.skippedLines.push_back(1);
+    CHECK_THROWS(doc.tree());
+    doc.entries.clear();
+    doc.skippedLines.clear();
+    for (int i = 0; i < 20000; ++i) {
+        Json row{{"id", std::to_string(i)}, {"parentId", i ? Json(std::to_string(i - 1)) : Json(nullptr)}};
+        doc.entries.push_back({SessionEntryKind::Custom, std::move(row), i});
+    }
+    CHECK(doc.tree().back().depth == 19999);
+}
+
+TEST_CASE("fork before a user turn preserves the selected ancestry without modifying the source") {
+    Project p;
+    auto doc = parseSession(readFile(PI_SESSION_FIXTURE));
+    doc.header.wire["cwd"] = fs::canonical(p.root).u8string();
+    const auto bytes = doc.dump();
+    p.put(bytes);
+    auto source = SessionStore::open(p.file, p.root);
+    CHECK_THROWS(source.forkBefore("missing", "new"));
+    CHECK_THROWS(source.forkBefore("00000002", "new"));
+    CHECK_THROWS(source.forkBefore("00000001", "s01"));
+    CHECK(source.forkBefore("00000001", "empty").document().entries.empty());
+    auto fork = source.forkBefore("0000000b", "new");
+    const auto& branch = fork.document();
+    CHECK(fork.file().empty());
+    CHECK(branch.header.wire.at("parentSession") == source.file().u8string());
+    CHECK(branch.header.wire.at("id") == "new");
+    CHECK(branch.header.wire.at("future") == 123);
+    REQUIRE(branch.entries.size() == 9);
+    CHECK(branch.entries[5].wire.at("parentId") == "00000005");
+    CHECK(branch.entries.back().kind == SessionEntryKind::Label);
+    CHECK(branch.entries.back().wire.at("parentId") == "00000009");
+    CHECK(branch.context().messages.size() == 3);
+    auto sibling = source.forkBefore("0000000a", "other");
+    REQUIRE(sibling.document().entries.size() == 2);
+    CHECK(sibling.document().entries.front().wire == doc.entries.front().wire);
+    CHECK(sibling.document().entries.back().wire.at("label") == "point");
+    auto disk = sibling.saveAs(p.base / "child.jsonl", "other");
+    disk.appendMessage(ai::UserMessage{"replacement", 3});
+    CHECK(SessionStore::open(disk.file(), p.root).document().context().messages.size() == 2);
+    CHECK(readFile(p.file) == bytes);
+    source.append({{"type", "label"}, {"targetId", "00000001"}, {"label", "updated"}});
+    CHECK(source.forkBefore("0000000a", "next").document().entries.back().wire.at("label") == "updated");
+    source.append({{"type", "label"}, {"targetId", "00000001"}});
+    CHECK(source.forkBefore("0000000a", "last").document().entries.size() == 1);
+    p.put(bytes + "{broken\n");
+    CHECK_THROWS(source.forkBefore("00000001", "stale"));
+    CHECK_THROWS(SessionStore::open(p.file, p.root).forkBefore("00000001", "damaged"));
+}
 } // namespace

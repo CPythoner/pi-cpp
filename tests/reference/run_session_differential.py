@@ -28,6 +28,14 @@ def cases(fixture):
     ]:
         row = dict(id=base["id"], parentId=None, timestamp=base["timestamp"], **fields)
         yield name, lines[0] + "\n" + json.dumps(row)
+    # Multiple roots, children out of order and stable ties. Later labels can live on a sibling.
+    tree = [json.loads(line) for line in lines]
+    tree[2]["timestamp"] = "2026-12-24T00:00:01.000Z"
+    tree.append(dict(tree[10], id="tie", parentId=base["id"]))
+    tree.append(dict(tree[6], id="update", parentId=None, label="更新"))
+    yield "tree-order", "\n".join(map(json.dumps, tree))
+    tree.append(dict(tree[6], id="clear", parentId="tie", label=""))
+    yield "tree-clear", "\n".join(map(json.dumps, tree))
     again = dict(json.loads(lines[8]), id="next", parentId="0000000b", firstKeptEntryId="0000000b")
     yield "recompact", "\n".join(lines + [json.dumps(again)])
 
@@ -97,7 +105,7 @@ def main():
                     del msg["extra"]
             if result != pi:
                 raise RuntimeError(f"{Path(path).name}: C++ {result!r} != pi {pi!r}")
-        print(f"PASS session: {len(files)} wire cases, {len(files) - 1} contexts")
+        print(f"PASS session: {len(files)} wire cases, {len(files) - 1} contexts and trees")
 
 
 if __name__ == "__main__":

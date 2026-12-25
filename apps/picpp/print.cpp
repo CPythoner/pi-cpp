@@ -5,6 +5,7 @@
 #include <pi/coding-agent/system_prompt.hpp>
 #include <pi/coding-agent/tools.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <future>
 #include <memory>
@@ -117,6 +118,56 @@ std::optional<SessionStore> startSession(const Options& options, const fs::path&
     return std::nullopt;
 }
 
+// Keep each entry on a single line, including labels and prompts from other clients.
+std::string preview(const std::string& value) {
+    auto text = terminalText(value);
+    std::replace(text.begin(), text.end(), '\n', ' ');
+    std::replace(text.begin(), text.end(), '\t', ' ');
+    if (text.size() > 96) {
+        std::size_t end = 96;
+        while (end && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80) --end;
+        text.resize(end);
+        text += "...";
+    }
+    return text;
+}
+
+void showTree(const SessionDocument& doc) {
+    if (doc.entries.empty()) writeLine("Empty session.");
+    for (const auto& node : doc.tree()) {
+        const auto& entry = doc.entries[node.index];
+        const auto& row = entry.wire;
+        std::string line = node.index + 1 == doc.entries.size() ? "* " : "  ";
+        line += std::string(std::min<std::size_t>(node.depth, 12) * 2, ' ');
+        if (node.depth > 12) line += "[" + std::to_string(node.depth) + "] ";
+        const auto& id = row.at("id").get_ref<const std::string&>();
+        line += (id.find_first_of(" \t\n") == std::string::npos && terminalText(id) == id
+                     ? id : "[invalid ID]") + " ";
+        if (entry.kind == SessionEntryKind::Message) {
+            const auto& msg = row.at("message");
+            line += preview(msg.at("role").get_ref<const std::string&>());
+            if (msg.at("role") == "user") {
+                const auto& content = msg.at("content");
+                if (content.is_string())
+                    line += " " + preview(content.get_ref<const std::string&>());
+                else
+                    for (const auto& block : content) {
+                        if (block.at("type") != "text") continue;
+                        line += " " + preview(block.at("text").get_ref<const std::string&>());
+                        break;
+                    }
+            }
+        } else {
+            line += row.at("type").get<std::string>();
+        }
+        if (node.labelIndex) {
+            const auto& label = doc.entries[*node.labelIndex].wire.at("label");
+            line += " [" + preview(label.get_ref<const std::string&>()) + "]";
+        }
+        writeLine(line);
+    }
+}
+
 void saveSession(SessionStore& store, const Options& options, const std::string& target) {
     if (target.empty() && !store.file().empty()) {
         writeLine("Already saving session " + store.document().header.wire.at("id").get<std::string>());
@@ -157,7 +208,6 @@ int runSession(const Options& options) {
         store->appendModelChange(cfg.model);
     }
     auto saved = initial.initialMessages.size();
-    auto model = cfg.model;
     Repl repl(options.repl && terminalColor());
     bool outputFailed = false;
     auto makeAgent = [&](agent::AgentLoopConfig config, agent::AgentOptions history) {
@@ -178,7 +228,7 @@ int runSession(const Options& options) {
         }
         return agent;
     };
-    auto runtime = makeAgent(std::move(cfg), std::move(initial));
+    auto runtime = makeAgent(cfg, std::move(initial));
     if (options.json) {
         if (store)
             emitLine(store->document().header.wire);
@@ -188,13 +238,29 @@ int runSession(const Options& options) {
 
     auto command = [&](const ReplInput& line) {
         using Kind = ReplInput::Kind;
-        if (line.kind == Kind::Save) {
+        if (line.kind == Kind::Tree || line.kind == Kind::Fork) {
+            if (!store) throw std::runtime_error("session commands disabled by --no-session");
+            if (line.kind == Kind::Tree) return showTree(store->document());
+            if (store->file().empty()) throw std::runtime_error("use /save before /fork");
+            const auto id = sessionId();
+            auto fork = store->forkBefore(line.text, id);
+            agent::AgentOptions history;
+            history.initialMessages = fork.document().context().messages;
+            const auto count = history.initialMessages.size();
+            auto replacement = makeAgent(cfg, std::move(history));
+            fork.appendModelChange(cfg.model);
+            const auto file = store->file().parent_path() / (id + ".jsonl");
+            store = fork.saveAs(file, id);
+            runtime = std::move(replacement);
+            saved = count;
+            writeLine("Forked session " + id + " to " + terminalText(file.u8string()));
+        } else if (line.kind == Kind::Save) {
             if (!store) throw std::runtime_error("saving disabled by --no-session");
             saveSession(*store, options, line.text);
         } else if (line.kind == Kind::New) {
             if (store) {
                 auto fresh = SessionStore::inMemory(root, sessionId());
-                fresh.appendModelChange(model);
+                fresh.appendModelChange(cfg.model);
                 store = std::move(fresh);
             }
             runtime->reset();
@@ -205,15 +271,14 @@ int runSession(const Options& options) {
                 // The provider stream and credential callback are bound to the chosen model.
                 auto next = configure(options, root, ModelSelection{"", line.text});
                 (void)next.getApiKey(next.model.provider);
-                auto chosen = next.model;
                 agent::AgentOptions history;
                 history.initialMessages = runtime->state().messages;
-                auto replacement = makeAgent(std::move(next), std::move(history));
-                if (store) store->appendModelChange(chosen);
+                auto replacement = makeAgent(next, std::move(history));
+                if (store) store->appendModelChange(next.model);
                 runtime = std::move(replacement);
-                model = std::move(chosen);
+                cfg = std::move(next);
             }
-            writeLine("Model: " + terminalText(model.provider + "/" + model.id));
+            writeLine("Model: " + terminalText(cfg.model.provider + "/" + cfg.model.id));
         }
     };
 
