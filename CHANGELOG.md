@@ -5,6 +5,8 @@
 ## [Unreleased]
 
 - v0.1.1 的 TERM-01 增加行式交互、流式文本、工具执行状态、当前轮取消和 `/help`、`/model` 查询、`/exit`。双终端默认进入对话，管道和重定向自动使用 print。重定向时只有显式 `--approve-stdin` 可从标准输入取得审批。
+- 新增 `/model ID`、`/clear`、`/new` 和 `/save [FILE]`。支持 `--continue`、`--resume ID`、`--session-dir DIR` 和工作区隔离。恢复不重放工具。
+- C++17 SDK 增加 `SessionDocument::branch`、`SessionStore::inMemory`、`saveAs`、`file` 和 `find`。另存使用新文件，保留原始记录和扩展字段。
 
 ## [v0.1.0] - 2026-12-25
 

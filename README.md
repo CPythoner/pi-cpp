@@ -56,7 +56,7 @@ pi::coding_agent
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
-| v0.1.1 | REPL + resume | [开发中，已支持行式对话](docs/design/v0.1.1.md) |
+| v0.1.1 | REPL + resume | [开发中，已支持行式对话与会话恢复](docs/design/v0.1.1.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -175,7 +175,26 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 
 配置模型和环境变量后，在终端启动 `./build/release/picpp`。在 `picpp>` 后输入问题，回车发送。模型回答分段显示，工具调用标出开始、完成或失败。Ctrl+C 取消当前轮并回到提示符。输入 `/help` 查看帮助，`/model` 查看当前模型，`/exit` 退出。默认只启用 read。
 
-指定 `--session FILE` 可保存或继续已有的 v3 会话。默认只在内存里保留历史。当前还不支持按 ID 查找会话。打开 `NO_COLOR=1` 或设置 `TERM=dumb` 可关闭样式。Windows 使用系统控制台的宽字符接口，只有输出已支持虚拟终端序列时才使用颜色。
+| 命令 | 效果 |
+| --- | --- |
+| `/model team/group/fast` | 按唯一 ID 或 provider/ID 切换。保留历史，下次请求会把上下文发给新模型。仅本次运行生效。 |
+| `/save` | 首次保存到配置目录下的 `sessions`，显示会话 ID 和文件路径。此后每轮追加。已有文件时仅显示当前 ID。 |
+| `/save 备份 1.jsonl` | 整行剩余文字作为路径，无需引号。独占创建文件并切换到新文件，目标已存在时拒绝覆盖。 |
+| `/new` 或 `/clear` | 保留当前模型和工具，重新从空白内存会话开始。未保存的历史会丢弃，旧文件保留。 |
+
+默认不写盘。需要保留首轮起的对话时，在同一工作区运行以下命令。
+
+```bash
+./build/release/picpp --continue
+./build/release/picpp --resume SESSION_ID
+./build/release/picpp --session-dir /path/to/private/sessions --continue
+```
+
+将 `SESSION_ID` 换成 `/save` 显示的完整 ID。`--continue` 按文件修改时间恢复最近一次会话，找不到匹配时新建文件。`--resume` 只接受唯一完整 ID。两个选项都只查找当前工作区在指定目录下的直属 `.jsonl` 文件，默认目录是可信配置目录下的 `sessions`。选中的文件损坏时会停止。已知完整路径时可直接用 `--session FILE` 新建或恢复。上述三种入口与 `--no-session` 互斥，后者还会禁用 `/save`。
+
+恢复不会重放旧工具。模型和权限取自本次启动参数和受信配置，指定 `--model` 可覆盖默认模型。会话文件为明文，请使用私有目录。
+
+设置 `NO_COLOR=1` 或设置 `TERM=dumb` 可关闭样式。Windows 使用系统控制台的宽字符接口，只有输出已支持虚拟终端序列时才使用颜色。
 
 只要输入或输出被重定向，就自动以 print 方式运行，无需 `-p`。此时不会等待键盘审批。明确启用 `--approve-stdin` 的自动化调用仍按原协议读取审批。v0.1.0 发布包请使用下方的显式 print 命令。
 
