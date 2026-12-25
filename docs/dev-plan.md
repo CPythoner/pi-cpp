@@ -13,11 +13,11 @@
 
 ## 0. 当前执行顺序（2026-12-25）
 
-**唯一开发目标为 [v0.1.2 会话树与压缩](design/v0.1.2.md)。** 最新发布为 [v0.1.1](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1)。
+**当前版本为 [v0.1.2](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) 会话树与上下文压缩。**
 
 1. P01、P02、S01、P03、S02 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。合并、标签与附件校验见[发布记录](closeout/v0.1.0.md)。
 2. [TERM-01](design/v0.1.1.md) 三平台各通过 39 项测试，固定上游差分通过 302 组。[分发包](closeout/v0.1.1.md)通过解压、独立 SDK 和 v0.1.0 交替读写验证。已核对合并点、标签、Latest 及四个公开附件。
-3. 保留原工作树中的跨版本预览。S03 / TERM-02 已完成[长会话验收](design/v0.1.2.md#长会话验收)，三平台各通过 39 项测试，macOS 上游差分通过 353 组。[三平台候选分发包](closeout/v0.1.2.md)已通过解压、独立 SDK 与跨版本读写验证。下一步为 v0.1.2 合并与发布核对。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
+3. 保留原工作树中的跨版本预览。S03 / TERM-02 已完成[长会话验收](design/v0.1.2.md#长会话验收)，三平台各通过 39 项测试，macOS 上游差分通过 353 组。[三平台候选分发包](closeout/v0.1.2.md)已通过解压、独立 SDK 与跨版本读写验证。发布后核对合并点、标签和公开附件。v0.1.3 尚未启动。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
 勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
@@ -253,7 +253,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 已发布 · 标签与三个安装包已核对 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | [已发布](closeout/v0.1.1.md) · 4ea1871 |
-| `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | **当前** · [S03 / TERM-02](design/v0.1.2.md) 会话树、分叉、分支摘要、手动与自动压缩、用量状态与长日志读取已通过[候选包验收](closeout/v0.1.2.md)，待发布 |
+| `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | **当前** · [S03 / TERM-02](design/v0.1.2.md) 会话树、分叉、分支摘要、手动与自动压缩、用量状态与长日志读取已通过[分发包验收](closeout/v0.1.2.md) |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
 | `v0.2.0` | **好用** | TUI | 先验证 FTXUI，保留 REPL 降级，SDK 不依赖 UI | 冻结预览 · T01–T02 |
 | `v0.2.1` | 好用 | RPC + grep/find/ls | headless integration + read-only tools | 冻结搜索预览 · RPC 未开始 H01 |

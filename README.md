@@ -57,13 +57,13 @@ pi::coding_agent
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 | v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
-| v0.1.2 | Session tree + compaction | [会话树、分叉、压缩、用量与长日志](docs/design/v0.1.2.md) · [候选包本地通过，尚未发布](docs/closeout/v0.1.2.md) |
+| v0.1.2 | Session tree + compaction | [会话树、分叉、压缩、用量与长日志](docs/design/v0.1.2.md) · [验收记录](docs/closeout/v0.1.2.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
-## 下载 v0.1.1
+## 下载 v0.1.2
 
-从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
+从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
 
 - macOS arm64 包最低系统版本为 26.6，只有链接器临时签名，未经 Developer ID 签名和公证。
 - Windows x64 包使用 MSVC 19.42 Release，需对应的 Visual C++ 运行库，执行 Bash 工具还需 Git for Windows。
@@ -86,7 +86,7 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-当前开发分支的版本输出
+v0.1.2 的版本输出
 
 ```text
 picpp v0.1.2
@@ -179,7 +179,7 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 | 命令 | 效果 |
 | --- | --- |
 | `/model team/group/fast` | 按唯一 ID 或 provider/ID 切换。保留历史，下次请求会把上下文发给新模型。仅本次运行生效。 |
-| `/session` | v0.1.2 开发版可查看当前会话、消息和工具计数、token 用量、费用与上下文占用。 |
+| `/session` | 查看当前会话、消息和工具计数、token 用量、费用与上下文占用。 |
 | `/save` | 首次保存到配置目录下的 `sessions`，显示会话 ID 和文件路径。此后每轮追加。已有文件时仅显示当前 ID。 |
 | `/save 备份 1.jsonl` | 整行剩余文字作为路径，无需引号。独占创建文件并切换到新文件，目标已存在时拒绝覆盖。 |
 | `/new` 或 `/clear` | 保留当前模型和工具，重新从空白内存会话开始。未保存的历史会丢弃，旧文件保留。 |
@@ -200,7 +200,7 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 
 只要输入或输出被重定向，就自动以 print 方式运行，无需 `-p`。此时不会等待键盘审批。明确启用 `--approve-stdin` 的自动化调用仍按原协议读取审批。v0.1.0 发布包请使用下方的显式 print 命令。
 
-### 在 v0.1.2 开发分支查看用量
+### 查看会话用量
 
 在交互终端输入 `/session`。查询不会调用模型或修改日志，在 `--no-session` 下也能查看内存里的活动消息。Tokens 累加当前对话中各次请求记录的用量。Context 表示当前窗口占用，包含估算时标注 `estimated`。刚压缩后显示 `unknown`，直到模型返回新的有效用量。
 
@@ -217,7 +217,7 @@ Recorded cost 仅汇总当前活动回复已记录的金额。缺少费率或用
 
 **与 v0.1.1 共用会话时**，旧版可以读回带费用的 JSONL，但无法识别模型配置中的 `cost` 字段。两版并用时用 `--config-dir` 指定各自的配置目录，旧版配置省略 `cost`。用 `--session FILE` 指向同一会话文件，避免两个进程同时写入。
 
-### 在 v0.1.2 开发分支切换会话分支
+### 切换会话分支
 
 输入 `/tree` 查看条目 ID，星号表示当前叶子。以下命令中的 `4b12ac90` 要换成实际条目 ID。
 
@@ -237,7 +237,7 @@ Recorded cost 仅汇总当前活动回复已记录的金额。缺少费率或用
 
 新文件保存在原文件所在目录，原文件仍可用 `--session FILE` 恢复。C++ 宿主可用 `SessionStore::navigate()` 在原会话切换位置，也可调用 `SessionDocument::tree()` 和 `SessionStore::forkBefore(entryId, newId)`。后者返回内存快照，调用 `saveAs` 可写入新文件。详见 [S03 / TERM-02](docs/design/v0.1.2.md)。
 
-### 在 v0.1.2 开发分支压缩上下文
+### 压缩上下文
 
 **交互终端默认启用自动压缩。** 当已用 token 超过模型窗口减去 16,384，且有可压缩的早期历史时，终端会调用当前模型生成摘要。已完成的回答不会重新生成。若同一模型明确报告上下文溢出且没有输出，压缩成功后最多重试一次。
 
