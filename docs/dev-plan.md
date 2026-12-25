@@ -13,11 +13,11 @@
 
 ## 0. 当前执行顺序（2026-12-25）
 
-**当前版本为 [v0.1.1](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) REPL 与会话恢复。**
+**当前版本为 [v0.1.2](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) 会话树与上下文压缩。**
 
 1. P01、P02、S01、P03、S02 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。合并、标签与附件校验见[发布记录](closeout/v0.1.0.md)。
-2. [TERM-01](design/v0.1.1.md) 三平台各通过 39 项测试，固定上游差分通过 302 组。[分发包](closeout/v0.1.1.md)通过解压、独立 SDK 和 v0.1.0 交替读写验证。发布后核对标签与附件，再启动 v0.1.2。
-3. 保留原工作树中的跨版本预览。v0.1.2 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
+2. [TERM-01](design/v0.1.1.md) 三平台各通过 39 项测试，固定上游差分通过 302 组。[分发包](closeout/v0.1.1.md)通过解压、独立 SDK 和 v0.1.0 交替读写验证。已核对合并点、标签、Latest 及四个公开附件。
+3. 保留原工作树中的跨版本预览。S03 / TERM-02 已完成[长会话验收](design/v0.1.2.md#长会话验收)，三平台各通过 39 项测试，macOS 上游差分通过 353 组。[三平台候选分发包](closeout/v0.1.2.md)已通过解压、独立 SDK 与跨版本读写验证。发布后核对合并点、标签和公开附件。v0.1.3 尚未启动。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
 勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
@@ -227,9 +227,9 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | System prompt | Compatible | v0.1.0 | Partial · 69 组对照通过，仅显式加载工作区根指引，省略上游文档导航和全局扫描 |
 | 配置与模型选择 | Compatible | v0.1.0 | Partial · 自定义 openai-completions，20 组上游对照，7 组回环测试。仅支持环境变量引用 |
 | print CLI | Compatible | v0.1.0 | Partial · [9 组真实 CLI 对照与进程回归](design/v0.1.0.md#p03-本地验收记录)。精确模型选择，显式存盘，文件变更和 Bash 逐次审批 |
-| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · [v3 九类记录与已有摘要](design/v0.1.0.md#s01-本地验收记录)、[父链查询和工作区恢复](design/v0.1.1.md#term-01-命令与恢复验收记录)通过本地测试。选支和自动压缩未开放 |
+| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · [v3 九类记录与已有摘要](design/v0.1.0.md#s01-本地验收记录)、[父链查询和工作区恢复](design/v0.1.1.md#term-01-命令与恢复验收记录)通过本地测试。[会话树与独立文件分叉](design/v0.1.2.md)已实现。[同文件选支与摘要](design/v0.1.2.md#同文件选支验收)、[手动压缩](design/v0.1.2.md#手动压缩验收)及[交互自动压缩](design/v0.1.2.md#自动压缩验收)已通过本地测试，限明确超窗信号。[会话用量与费用](design/v0.1.2.md#用量状态验收)按当前活动消息统计。[长日志](design/v0.1.2.md#长会话验收)支持按条扫描和分块读写校验，限 v3、256 MiB，完整恢复仍保留全部条目。[候选包互读](closeout/v0.1.2.md#升级与回退)覆盖旧版日志上限 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
-| 行式 REPL | Compatible 或文档化 Partial | v0.1.1 | Partial · [TERM-01](design/v0.1.1.md) 支持多轮、取消、模型切换、保存与按 ID 恢复。无上游模型选择器和会话选择器。见[验收记录](closeout/v0.1.1.md) |
+| 行式 REPL | Compatible 或文档化 Partial | v0.1.1–v0.1.2 | Partial · [TERM-01](design/v0.1.1.md) 支持多轮、取消、模型切换、保存与按 ID 恢复。[TERM-02](closeout/v0.1.2.md) 支持会话树、分叉、摘要、压缩和用量，保留行式交互。无上游模型选择器和会话选择器。见[上版验收](closeout/v0.1.1.md) |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
 | RPC | Compatible 或文档化 Partial | v0.2.1 | Planned |
 | grep/find/ls | Compatible | v0.2.1 | Partial · 仅 find / grep 预览 |
@@ -252,8 +252,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 已发布 · 标签与三个安装包已核对 |
-| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | **当前** · TERM-01 通过三平台验收 |
-| `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
+| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | [已发布](closeout/v0.1.1.md) · 4ea1871 |
+| `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | **当前** · [S03 / TERM-02](design/v0.1.2.md) 会话树、分叉、分支摘要、手动与自动压缩、用量状态与长日志读取已通过[分发包验收](closeout/v0.1.2.md) |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
 | `v0.2.0` | **好用** | TUI | 先验证 FTXUI，保留 REPL 降级，SDK 不依赖 UI | 冻结预览 · T01–T02 |
 | `v0.2.1` | 好用 | RPC + grep/find/ls | headless integration + read-only tools | 冻结搜索预览 · RPC 未开始 H01 |
@@ -425,20 +425,23 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **TERM-01 本地通过** `--continue` / `--resume <id>`，按工作区与完整 ID 恢复，见[验收记录](design/v0.1.1.md#term-01-命令与恢复验收记录)。
 - [x] **TERM-01 本地通过** REPL 通过 `pi::coding-agent` 及其公开依赖消费 SDK 事件，未引用私有头文件。
 - [x] **TERM-01 候选验收** [三平台分发包与跨版本读写](closeout/v0.1.1.md)通过。
-- [ ] 合并后核对候选与发布树差异、标签指向、GitHub Release 和公开附件摘要。
+- [x] [已核对合并点、标签、GitHub Release 和公开附件](closeout/v0.1.1.md#合并与发布核对)。
 
 ---
 
 ### v0.1.2 — Session Tree + Compaction
 
-关联任务　S03 / TERM-02。未到本版本前保持冻结。
+关联任务　[S03 / TERM-02 设计](design/v0.1.2.md)。
 
-- [ ] **未开始** `/tree` / `/fork <entryId>`。
-- [ ] **未开始** BranchSummaryEntry。
-- [ ] **未开始** manual/auto compaction + CompactionEntry。
-- [ ] **未开始** token/context/cost state。
-- [ ] **未开始** 长 session 流式读取基础。
-- [ ] **未开始** 不重写历史 JSONL。
+- [x] **S03 / TERM-02 本地通过** `/tree` / `/fork <entryId>`，只读树和指定用户问题前的独立会话分叉。见[三平台验收与上游对照](design/v0.1.2.md#本地验收记录)。
+- [x] **S03 / TERM-02 本地通过** 同文件选支和 BranchSummaryEntry 生成，保留旧分支可读。见[三平台与跨版本验收](design/v0.1.2.md#同文件选支验收)。
+- [x] **S03 / TERM-02 本地通过** 手动 `/compact [补充要求]` 与 CompactionEntry。见[三平台验收和 v0.1.1 读回](design/v0.1.2.md#手动压缩验收)。
+- [x] **S03 / TERM-02 本地通过** 交互终端自动压缩和单次溢出恢复。见[上下文设计](architecture/context.md)和[三平台验收](design/v0.1.2.md#自动压缩验收)。
+- [x] **S03 / TERM-02 本地通过** token/context/cost 状态、模型单价与 `/session`。见[统计与跨版本验收](design/v0.1.2.md#用量状态验收)。
+- [x] **S03 本地通过** 长会话逐条扫描、打开和追加校验，见[三平台结果与峰值内存](design/v0.1.2.md#长会话验收)。
+- [x] **S03 本地通过** 分叉保留原文件，选支、分支摘要、手动与自动压缩均已验证历史 JSONL 前缀不变。
+- [x] **S03 / TERM-02 候选验收** [三平台分发包解压、独立 SDK、终端和 v0.1.1 跨版本读写](closeout/v0.1.2.md)通过。
+- [ ] 核对合并点、标签、GitHub Release 和公开附件。
 
 ---
 
@@ -512,7 +515,7 @@ FTXUI 只能属于 `apps/picpp`。
 - [ ] **未开始** Prompt templates → slash commands。
 - [ ] **部分** JSONL 半行/崩溃恢复。
 - [ ] **部分** configurable retry policy。已有 Provider 重试，完整配置与跨层策略待验。
-- [ ] **未开始** 大 session 流式读取 / 低峰值内存。
+- [ ] **部分** [S03](design/v0.1.2.md#长会话验收) 已实现流式读取。完整恢复仍保留全部条目，另存和分叉仍构造快照，低峰值内存待进一步验证。
 - [ ] **部分** old fixture / corrupted tail / unknown entry-field tests。
 
 ---

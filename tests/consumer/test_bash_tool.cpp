@@ -95,6 +95,10 @@ TEST_CASE("shell output, stdin, environment, working directory and exit status")
     std::ofstream(f.root / "file name") << "good";
     CHECK(text(run(tool, cmd("cat 'file name'"))) == "good");
     CHECK(text(run(tool, cmd(":"))) == "(no output)");
+#ifndef _WIN32
+    // Signal 0 verifies that the shell's PID also names its own process group.
+    CHECK(text(run(tool, cmd("kill -0 -- -$$ && printf grouped"))) == "grouped");
+#endif
     CHECK(text(run(tool, cmd("printf 'a'; printf 'b' >&2"))) == "ab");
     CHECK(text(run(tool, cmd("printf '%s' '\"a b\" \\test 中文'"))) == "\"a b\" \\test 中文");
     CHECK(text(run(tool, cmd("if read line; then echo open; else printf eof; fi"))) == "eof");

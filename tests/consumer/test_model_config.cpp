@@ -78,6 +78,24 @@ TEST_CASE("selection is exact; model fields override provider and defaults") {
     CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
 }
 
+TEST_CASE("custom model pricing is complete and nonnegative") {
+    Fixture f;
+    auto& cost = f.provider["models"][0]["cost"];
+    cost = {{"input", 2.5}, {"output", 9}, {"cacheRead", 0.25}, {"cacheWrite", 0}};
+    f.save();
+    const auto model = loadModelConfig(f.dir).model;
+    CHECK(model.cost.input == 2.5);
+    CHECK(model.cost.output == 9);
+    CHECK(model.cost.cacheRead == 0.25);
+    CHECK(model.cost.cacheWrite == 0);
+    SUBCASE("missing") { cost.erase("output"); }
+    SUBCASE("string") { cost["cacheRead"] = "1"; }
+    SUBCASE("negative") { cost["input"] = -0.5; }
+    SUBCASE("unknown") { cost["other"] = 100; }
+    f.save();
+    CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+}
+
 TEST_CASE("provider-less exact selections reject ambiguous model names") {
     Fixture f;
     f.save();

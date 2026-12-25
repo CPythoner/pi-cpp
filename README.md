@@ -57,12 +57,13 @@ pi::coding_agent
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 | v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
+| v0.1.2 | Session tree + compaction | [会话树、分叉、压缩、用量与长日志](docs/design/v0.1.2.md) · [验收记录](docs/closeout/v0.1.2.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
-## 下载 v0.1.1
+## 下载 v0.1.2
 
-从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
+从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
 
 - macOS arm64 包最低系统版本为 26.6，只有链接器临时签名，未经 Developer ID 签名和公证。
 - Windows x64 包使用 MSVC 19.42 Release，需对应的 Visual C++ 运行库，执行 Bash 工具还需 Git for Windows。
@@ -85,10 +86,10 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-当前开发分支的版本输出
+v0.1.2 的版本输出
 
 ```text
-picpp v0.1.1
+picpp v0.1.2
 ```
 
 [CodingAgent](include/pi/coding-agent/coding_agent.hpp) 接收工作区和 AgentLoopConfig，默认增加只读文本工具。独立使用 [createReadTool](include/pi/coding-agent/tools.hpp) 时链接 `pi::coding-agent`。参见[独立调用与审批示例](tests/consumer/test_coding_agent_sdk.cpp)。写入、编辑和 Bash 分别由宿主显式启用。
@@ -178,6 +179,7 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 | 命令 | 效果 |
 | --- | --- |
 | `/model team/group/fast` | 按唯一 ID 或 provider/ID 切换。保留历史，下次请求会把上下文发给新模型。仅本次运行生效。 |
+| `/session` | 查看当前会话、消息和工具计数、token 用量、费用与上下文占用。 |
 | `/save` | 首次保存到配置目录下的 `sessions`，显示会话 ID 和文件路径。此后每轮追加。已有文件时仅显示当前 ID。 |
 | `/save 备份 1.jsonl` | 整行剩余文字作为路径，无需引号。独占创建文件并切换到新文件，目标已存在时拒绝覆盖。 |
 | `/new` 或 `/clear` | 保留当前模型和工具，重新从空白内存会话开始。未保存的历史会丢弃，旧文件保留。 |
@@ -197,6 +199,59 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 设置 `NO_COLOR=1` 或设置 `TERM=dumb` 可关闭样式。Windows 使用系统控制台的宽字符接口，只有输出已支持虚拟终端序列时才使用颜色。
 
 只要输入或输出被重定向，就自动以 print 方式运行，无需 `-p`。此时不会等待键盘审批。明确启用 `--approve-stdin` 的自动化调用仍按原协议读取审批。v0.1.0 发布包请使用下方的显式 print 命令。
+
+### 查看会话用量
+
+在交互终端输入 `/session`。查询不会调用模型或修改日志，在 `--no-session` 下也能查看内存里的活动消息。Tokens 累加当前对话中各次请求记录的用量。Context 表示当前窗口占用，包含估算时标注 `estimated`。刚压缩后显示 `unknown`，直到模型返回新的有效用量。
+
+可在 `models.json` 的单个模型对象中设置 `cost`。以下为虚构的每百万 token 美元单价，需按实际服务填写四个非负数值。
+
+```json
+{
+  "id": "group/primary",
+  "cost": {"input": 2, "output": 4, "cacheRead": 1, "cacheWrite": 3}
+}
+```
+
+Recorded cost 仅汇总当前活动回复已记录的金额。缺少费率或用量时可能少计，摘要请求也不计入。切换分支或压缩后数值可能降低。详见[统计示例和 SDK 用法](docs/architecture/context.md#6-如何理解-session-的三组数字)。
+
+**与 v0.1.1 共用会话时**，旧版可以读回带费用的 JSONL，但无法识别模型配置中的 `cost` 字段。两版并用时用 `--config-dir` 指定各自的配置目录，旧版配置省略 `cost`。用 `--session FILE` 指向同一会话文件，避免两个进程同时写入。
+
+### 切换会话分支
+
+输入 `/tree` 查看条目 ID，星号表示当前叶子。以下命令中的 `4b12ac90` 要换成实际条目 ID。
+
+| 命令 | 用途 |
+| --- | --- |
+| `/tree 4b12ac90` | 在当前会话中切换位置。选择用户问题或自定义消息会回到它之前，选择助手回复则保留该回复。 |
+| `/tree 4b12ac90 --summarize` | 将离开分支独有的内容发给当前模型，请它生成摘要，附在目标位置。执行前请确认允许将这段历史交给当前模型。 |
+| `/fork 4b12ac90` | 从已保存的用户问题之前另开会话，使用独立文件。 |
+
+普通切换无需模型请求，下一轮才会追加新分支。如果切换后直接退出，下次仍从文件最后一条记录恢复。生成摘要时可按 Ctrl+C 取消。请求失败或取消时保留原位置。内存会话的摘要也只在内存里，需用 `/save` 保存。`--no-session` 会禁用上述命令。
+
+### 从历史问题另开文件
+
+1. 输入 `/tree` 查看会话。每行显示一个条目，缩进表示层级，星号标出当前叶子。找到想改写的 `user` 行，复制开头的条目 ID。这个 ID 与 `--resume` 所需的会话 ID 不同。
+2. 如果当前会话尚未保存，先输入 `/save`。再输入 `/fork 4b12ac90`，把示例 ID 换成上一步的完整条目 ID。
+3. 看到 `Forked session` 后，直接输入修改后的问题。新会话会保留原问题之前的上下文，沿用当前模型和工具。原问题、后续回答和其他分支不会发给模型。
+
+新文件保存在原文件所在目录，原文件仍可用 `--session FILE` 恢复。C++ 宿主可用 `SessionStore::navigate()` 在原会话切换位置，也可调用 `SessionDocument::tree()` 和 `SessionStore::forkBefore(entryId, newId)`。后者返回内存快照，调用 `saveAs` 可写入新文件。详见 [S03 / TERM-02](docs/design/v0.1.2.md)。
+
+### 压缩上下文
+
+**交互终端默认启用自动压缩。** 当已用 token 超过模型窗口减去 16,384，且有可压缩的早期历史时，终端会调用当前模型生成摘要。已完成的回答不会重新生成。若同一模型明确报告上下文溢出且没有输出，压缩成功后最多重试一次。
+
+自动压缩可能额外调用模型并产生费用。如需只在主动输入 `/compact` 时发送摘要请求，请使用 `picpp --no-auto-compact`。print、JSON 和重定向模式不自动压缩。详见[上下文设计与恢复示例](docs/architecture/context.md)。
+
+**手动压缩**
+
+在交互终端输入 `/compact`，也可补充希望保留的内容，例如 `/compact 保留接口约定、失败用例和下一步`。默认从当前分支末尾向前保留约 20,000 个估计 token，按完整消息切分。历史太短或刚压缩过时不会调用模型。
+
+当前模型会收到较早的对话、已有摘要、相关工具输出片段和可见的 Bash 输出。切分发生在一轮中间时，可能分别请求两次摘要。请先确认这些内容可以发送给该模型。生成期间可按 Ctrl+C 取消。取消或模型失败时不会写入压缩记录。
+
+看到 `Compacted` 后可以继续提问。后续请求使用摘要和保留的消息。已保存的会话只追加一条 `compaction` 记录，原文件不会变小，仍可用 `/tree` 回到压缩前的位置。内存会话需用 `/save` 保存。`--no-session` 同时禁用手动和自动压缩。
+
+C++ 宿主可用 `prepareCompaction` 预览切点，调用 `generateCompaction` 取得 `CompactionEntry`，再用 `SessionStore::appendCompaction` 写入，并从 `store.document().context()` 取回新上下文。
 
 ### 运行 print 命令行
 
@@ -264,6 +319,29 @@ void runTurn(const std::filesystem::path& root, const std::filesystem::path& fil
 ```
 
 [SessionStore](include/pi/coding-agent/session.hpp) 使用 pi v3 JSONL。已有文件不覆盖，工作区不一致或日志已被其他写入者修改时拒绝写入。每次追加单独刷新，多条记录不构成事务。旧版私有日志须另存。用 `parseSession(text)` 可离线检查其他平台的日志，`skippedLines` 列出跳过的坏行。会话以明文保存，工具输出和用户输入可能包含敏感信息。详见 [S01 边界](docs/design/v0.1.0.md#s01-设计与验收边界)。
+
+### 逐条检查长会话
+
+只需统计或检查记录时可以用 `scanSessionFile`，无需构建完整会话树。下面按文件顺序统计所有分支的消息条数。
+
+```cpp
+#include <pi/coding-agent/session.hpp>
+#include <stdexcept>
+
+std::size_t countMessages(const std::filesystem::path& file) {
+    using namespace pi::coding_agent;
+    std::size_t count = 0;
+    const auto result = scanSessionFile(file, [&](const SessionEntry& entry) {
+        if (entry.kind == SessionEntryKind::Message) ++count;
+    });
+    if (!result.skippedLines.empty()) throw std::runtime_error("incomplete session");
+    return count;
+}
+```
+
+返回值包含会话头 `header`、有效条目总数 `entryCount` 和跳过的行号 `skippedLines`。回调在读锁内执行，只在回调期间借用当前条目。后续行仍可能校验失败，等扫描返回后再使用统计结果。需要选支或续聊时用 `SessionStore::open`。
+
+v0.1.2 允许最大 256 MiB 的会话，单行须小于 32 MiB（不计 LF，计入 CR）。v0.1.1 无法重新打开超过 32 MiB 的日志。`/compact` 只缩短模型上下文，日志仍会增长。见[长会话读取与内存实测](docs/design/v0.1.2.md#长会话验收)。
 
 ### 注册需要审批的工具
 

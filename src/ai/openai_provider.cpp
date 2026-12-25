@@ -2,6 +2,7 @@
 
 #include "ai/openai_completions_decoder.hpp"
 #include "ai/openai_request.hpp"
+#include "ai/context_overflow.hpp"
 
 #include <pi/ai/openai_compatible.hpp>
 
@@ -137,6 +138,11 @@ void failFromResponse(
         return;
     }
     if (!successfulResponse) {
+        if (!includeDetails && (response.status == 400 || response.status == 413 || response.status == 422) &&
+            contextOverflowError(nlohmann::json::parse(response.errorBody, nullptr, false))) {
+            decoder->fail("context_length_exceeded");
+            return;
+        }
         decoder->fail(includeDetails ? httpFailureMessage(response)
                                      : "HTTP " + std::to_string(response.status));
         return;
@@ -202,7 +208,7 @@ AssistantMessageEventStream OpenAIProviderCore::stream(
                                    optionsCopy)
                                    .dump();
                 request.followRedirects = optionsCopy.followRedirects;
-                request.captureErrorBody = optionsCopy.includeProviderErrorDetails;
+                request.captureOtherErrors = optionsCopy.includeProviderErrorDetails;
                 request.timeout = optionsCopy.timeout;
                 request.cancellation = optionsCopy.cancellation;
                 if (request.timeout && *request.timeout < request.connectTimeout) {

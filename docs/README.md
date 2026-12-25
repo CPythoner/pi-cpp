@@ -14,7 +14,8 @@
 6. [v0.0.4 工具设计](design/v0.0.4.md)和[验收记录](closeout/v0.0.4.md)列出 SDK 工具行为和发布证据。
 7. [v0.1.0 设计](design/v0.1.0.md)和[验收记录](closeout/v0.1.0.md)覆盖 print、配置、会话与 SDK 安装。
 8. [v0.1.1 设计](design/v0.1.1.md)和[验收记录](closeout/v0.1.1.md)覆盖行式交互、会话恢复和跨版本读写。
-9. 再按主题阅读 `architecture/` 与 `engineering/`。
+9. [v0.1.2 设计与复测](design/v0.1.2.md)记录 S03 / TERM-02 的会话树、问题分叉、上下文压缩、用量与旧版互读，含[长日志内存实测](design/v0.1.2.md#长会话验收)和[三端分发包验收](closeout/v0.1.2.md)。
+10. 再按主题阅读 `architecture/` 与 `engineering/`。
 
 ## 2. 文档分类
 
@@ -25,6 +26,7 @@
 - [Cancellation 并发与生命周期](architecture/cancellation.md)
 - [EventStream 事件流语义](architecture/event-stream.md)
 - [Provider Runtime 分层](architecture/provider-runtime.md)
+- [上下文的构建、恢复与压缩](architecture/context.md)涵盖模型请求、会话树、摘要、单次溢出恢复和 `/session` 用量与费用统计。
 
 后续 Agent runLoop、tool execution、Session、TUI/RPC 如果形成跨版本稳定约束，也应在这里沉淀，而不是只写进某个版本设计文档。
 
@@ -49,6 +51,7 @@
 - [v0.0.4](design/v0.0.4.md)
 - [v0.1.0](design/v0.1.0.md)
 - [v0.1.1](design/v0.1.1.md)
+- [v0.1.2](design/v0.1.2.md)
 
 设计文档可以引用 `architecture/` 和 `engineering/`，但不应复制整篇长期知识。
 
@@ -62,6 +65,7 @@
 - [v0.0.4 发布记录](closeout/v0.0.4.md)
 - [v0.1.0 发布记录](closeout/v0.1.0.md)
 - [v0.1.1 验收记录](closeout/v0.1.1.md)
+- [v0.1.2 验收记录](closeout/v0.1.2.md)
 
 ## 3. v0.0.2 沉淀出的知识地图
 

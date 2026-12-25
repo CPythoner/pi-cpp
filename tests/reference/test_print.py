@@ -37,6 +37,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         delta = server.script.pop(0)
+        if delta in ("overflow", "bad-request"):
+            self.send_response(400)
+            self.end_headers()
+            code = "context_length_exceeded" if delta == "overflow" else "invalid_request_error"
+            self.wfile.write(json.dumps({"error": {"code": code, "message": KEY}}).encode())
+            return
         if delta == "reject":
             self.send_response(401)
             self.end_headers()
@@ -45,6 +51,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
+        if delta == "sse-overflow":
+            error = {"error": {"type": "context_length_exceeded", "message": KEY}}
+            self.wfile.write(("data: " + json.dumps(error) + "\n\n").encode())
+            return
         if delta == "wait":
             server.started.set()
             server.release.wait(15)
@@ -56,8 +66,15 @@ class Handler(BaseHTTPRequestHandler):
             server.release.wait(12)
         if isinstance(delta, str):
             delta = {"content": delta}
-        reason = "tool_calls" if "tool_calls" in delta else "stop"
+        delta = dict(delta)
+        tokens = delta.pop("_input", None)
+        usage = delta.pop("_usage", None)
+        reason = delta.pop("_finish", "tool_calls" if "tool_calls" in delta else "stop")
         chunk = {"choices": [{"index": 0, "delta": delta, "finish_reason": reason}]}
+        if usage is not None:
+            chunk["usage"] = usage
+        if tokens is not None:
+            chunk["usage"] = {"prompt_tokens": tokens, "completion_tokens": 0}
         self.wfile.write(("data: " + json.dumps(chunk) + "\n\ndata: [DONE]\n\n").encode())
 
 

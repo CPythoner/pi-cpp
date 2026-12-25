@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(picpp VERSION 0.1.1 LANGUAGES CXX)
+project(picpp VERSION 0.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,6 +73,9 @@ add_library(pi_coding_agent STATIC
     src/coding-agent/session.cpp
     src/coding-agent/session_file.cpp
     src/coding-agent/session_context.cpp
+    src/coding-agent/session_stats.cpp
+    src/coding-agent/branch_summary.cpp
+    src/coding-agent/compaction.cpp
     src/coding-agent/system_prompt.cpp
     src/coding-agent/bash.cpp
     src/coding-agent/workspace.cpp
@@ -91,6 +94,12 @@ target_include_directories(pi_coding_agent
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
 )
 target_link_libraries(pi_coding_agent PUBLIC pi::agent)
+if(WIN32)
+    target_link_libraries(pi_coding_agent PRIVATE bcrypt)
+elseif(NOT APPLE)
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    target_link_libraries(pi_coding_agent PRIVATE OpenSSL::Crypto)
+endif()
 
 add_executable(picpp apps/picpp/main.cpp apps/picpp/terminal.cpp apps/picpp/print.cpp apps/picpp/repl.cpp)
 target_include_directories(picpp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")

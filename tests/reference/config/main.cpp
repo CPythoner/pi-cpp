@@ -26,6 +26,8 @@ int main(int argc, char** argv) {
                               {"baseUrl", m.baseUrl},
                               {"reasoning", m.reasoning},
                               {"input", inputs},
+                              {"cost", {{"input", m.cost.input}, {"output", m.cost.output},
+                                        {"cacheRead", m.cost.cacheRead}, {"cacheWrite", m.cost.cacheWrite}}},
                               {"contextWindow", m.contextWindow},
                               {"maxTokens", m.maxTokens}}
                              .dump();

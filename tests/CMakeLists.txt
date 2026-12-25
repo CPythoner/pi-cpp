@@ -77,8 +77,9 @@ picpp_add_sdk_consumer_test(
 )
 
 add_test(NAME picpp_version COMMAND $<TARGET_FILE:picpp> --version)
+string(REPLACE "." "\\." picpp_version_pattern "${PROJECT_VERSION}")
 set_tests_properties(picpp_version PROPERTIES
-    PASS_REGULAR_EXPRESSION "^picpp v0\\.1\\.1"
+    PASS_REGULAR_EXPRESSION "^picpp v${picpp_version_pattern}[\r\n]*$"
 )
 
 add_test(NAME picpp_help COMMAND $<TARGET_FILE:picpp> --help)

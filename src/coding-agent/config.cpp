@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <map>
@@ -117,6 +118,13 @@ std::string readKey(const std::string& variable) {
     return key;
 }
 
+double price(const Json& cost, const char* key) {
+    if (!cost.contains(key) || !cost.at(key).is_number()) throw Invalid("Expected numeric model pricing");
+    const auto value = cost.at(key).get<double>();
+    if (!std::isfinite(value) || value < 0) throw Invalid("Invalid model pricing");
+    return value;
+}
+
 struct Entry {
     ai::Model model;
     std::string variable;
@@ -143,7 +151,7 @@ Catalog parseCatalog(const Json& doc) {
             throw Invalid("Expected provider with models");
         for (const auto& def : provider.at("models")) {
             fields(def,
-                   {"id", "name", "baseUrl", "api", "reasoning", "input", "contextWindow", "maxTokens"});
+                   {"id", "name", "baseUrl", "api", "reasoning", "input", "contextWindow", "maxTokens", "cost"});
             ai::Model model;
             model.provider = item.key();
             model.id = text(def, "id");
@@ -155,6 +163,12 @@ Catalog parseCatalog(const Json& doc) {
             if (model.api != "openai-completions") throw Invalid("Unsupported model API");
             model.contextWindow = limit(def, "contextWindow", 128000);
             model.maxTokens = limit(def, "maxTokens", 16384);
+            if (def.contains("cost")) {
+                const auto& cost = def.at("cost");
+                fields(cost, {"input", "output", "cacheRead", "cacheWrite"});
+                model.cost = {price(cost, "input"), price(cost, "output"),
+                              price(cost, "cacheRead"), price(cost, "cacheWrite")};
+            }
             if (def.contains("reasoning")) {
                 if (!def.at("reasoning").is_boolean()) throw Invalid("Invalid reasoning flag");
                 model.reasoning = def.at("reasoning").get<bool>();

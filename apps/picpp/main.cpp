@@ -27,14 +27,16 @@ Usage:
   --continue                 Continue the latest workspace session or create one
   --resume ID                Resume a workspace session by exact header ID
   --session-dir DIR          Discovery and /save directory (default: CONFIG/sessions)
-  --no-session               Keep history in memory and disable /save
+  --no-auto-compact          Disable automatic REPL summaries and overflow recovery
+  --no-session               Keep history in memory and disable /save, /tree, /fork, /compact
   --project-instructions     Send the current directory's AGENTS.md to the model
   -t, --tools LIST           Comma-separated read,write,edit,bash (default read)
   --no-tools                 Disable all tools
   --bash-path FILE           Absolute Bash executable for the bash tool
   --approve-stdin            Reserve stdin for per-call approvals (prompts in argv)
 
-Interactive commands: /help, /model [ID], /new, /clear, /save [FILE], /exit. Ctrl+C cancels the current turn.
+Interactive commands: /help, /model [ID], /session, /new, /clear, /save [FILE], /tree [ID [--summarize]], /fork ID, /compact [FOCUS], /exit.
+Ctrl+C cancels the current turn.
 The workspace is the current directory. Piped input prefixes the first prompt.
 File changes and Bash require a separate yes on a terminal or approval stdin.
 Bash runs as your user and can access files outside the workspace.
@@ -102,6 +104,8 @@ Options parse(const std::vector<std::string>& args) {
             options.continueRecent = true;
         else if (arg == "--resume")
             options.resume = value();
+        else if (arg == "--no-auto-compact")
+            options.autoCompact = false;
         else if (arg == "--no-session")
             options.noSession = true;
         else if (arg == "--project-instructions")

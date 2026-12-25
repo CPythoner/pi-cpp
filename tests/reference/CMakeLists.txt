@@ -14,3 +14,7 @@ foreach(tool IN ITEMS read mutation bash prompt config session)
     add_executable(${tool}_consumer "${source_dir}/main.cpp")
     target_link_libraries(${tool}_consumer PRIVATE pi::coding-agent)
 endforeach()
+
+add_executable(session_profile EXCLUDE_FROM_ALL session/profile.cpp)
+target_compile_definitions(session_profile PRIVATE PICPP_SCAN)
+target_link_libraries(session_profile PRIVATE pi::coding-agent)

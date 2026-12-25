@@ -52,8 +52,8 @@ std::string bashText(const agent::BashExecutionMessage& msg) {
 std::vector<std::size_t> SessionDocument::branch(const std::optional<std::string>& id) const {
     if (!skippedLines.empty()) throw std::runtime_error("cannot traverse damaged session");
     std::vector<std::size_t> path;
-    if (entries.empty()) return path;
-    auto wanted = id ? nlohmann::json(*id) : entries.back().wire.at("id");
+    if (entries.empty() || (!id && !leaf)) return path;
+    auto wanted = id ? nlohmann::json(*id) : entries.at(*leaf).wire.at("id");
     // Parsing guarantees that parents precede their children.
     for (auto i = entries.size(); i > 0 && !wanted.is_null(); --i) {
         const auto& row = entries[i - 1].wire;
@@ -63,6 +63,15 @@ std::vector<std::size_t> SessionDocument::branch(const std::optional<std::string
     }
     std::reverse(path.begin(), path.end());
     return path;
+}
+
+std::vector<std::size_t> SessionDocument::abandoned(const std::string& targetId) const {
+    auto current = branch();
+    const auto target = branch(targetId);
+    if (target.empty()) throw std::runtime_error("unknown entry id");
+    const auto common = std::mismatch(current.begin(), current.end(), target.begin(), target.end());
+    current.erase(current.begin(), common.first);
+    return current;
 }
 
 SessionContext SessionDocument::context() const {

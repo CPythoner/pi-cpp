@@ -35,8 +35,23 @@ int main(int argc, char** argv) {
     if (state.errorMessage) return 1;
     for (const auto& message : state.messages) session.appendMessage(message);
     session.saveAs("../sdk.jsonl", "consumer");
+    const auto scan = scanSessionFile("../sdk.jsonl", [](const SessionEntry&) {});
+    if (!scan.skippedLines.empty() || scan.entryCount != state.messages.size() + 1) return 1;
     auto found = SessionStore::find("..", ".", "consumer");
     if (!found || found->document().branch().size() != state.messages.size() + 1) return 1;
+    const auto tree = found->document().tree();
+    if (tree.size() != state.messages.size() + 1 || tree.size() < 2) return 1;
+    const auto id = found->document().entries[tree[1].index].wire.at("id").get<std::string>();
+    if (!found->forkBefore(id, "child").document().context().messages.empty()) return 1;
+    if (autoCompactionAction(found->document(), cfg.model, AutoCompactionPhase::BeforePrompt)
+        != AutoCompactionAction::None) return 1;
+    const auto stats = getSessionStats(state, &*found);
+    if (stats.sessionId != "consumer" || stats.totalMessages != state.messages.size() ||
+        !stats.contextUsage || !stats.contextUsage->tokens || stats.toolCalls == 0) return 1;
+    auto plan = prepareCompaction(found->document(), 1);
+    if (!plan || plan->firstKeptEntryId.empty()) return 1;
+    auto branch = *found;
+    if (branch.document().abandoned(id).empty() || !branch.navigate(id).messages.empty()) return 1;
     auto history = found->document().context();
     const auto& reply = std::get<ai::AssistantMessage>(history.messages.back());
     std::cout << std::get<ai::TextContent>(reply.content.at(0)).text << '\n';

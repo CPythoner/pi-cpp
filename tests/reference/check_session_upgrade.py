@@ -1,20 +1,64 @@
 """Exercise two unpacked releases against the same local v3 session."""
+import argparse
 from http.server import ThreadingHTTPServer
+import json
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import threading
 
 from test_print import Handler, KEY, call, check, rows, setup, users
 
 
-def exercise(previous, candidate, server, base):
+def check_large_branch(previous, candidate, server, root, env, file, prompts):
+    # Insert a large sibling branch before the active leaf. The last record still
+    # points to the original parent, so no large body belongs in the request.
+    data = file.read_bytes()
+    lines = data.splitlines(keepends=True)
+    leaf = json.loads(lines[-1])
+    parent = leaf["parentId"]
+    entry = next(row for row in rows(data) if row["id"] == parent)
+    check(entry["message"]["role"] == "user", "expected final question")
+    entry["message"]["content"] = "inactive-" + "x" * (1024 * 1024)
+    with file.open("wb") as out:
+        out.writelines(lines[:-1])
+        for i in range(32):
+            entry["id"] = f"side-{i}"
+            out.write(json.dumps(entry).encode() + b"\n")
+            entry["parentId"] = entry["id"]
+        out.write(lines[-1])
+    snapshot = file.read_bytes()
+    check(len(snapshot) > 32 * 1024 * 1024, "fixture below old limit")
+    server.requests, server.script = [], ["continued"]
+
+    def resume(cli):
+        return subprocess.run([cli, "--session", file, "resume-large"], input=b"", env=env,
+                              cwd=root, capture_output=True, timeout=30)
+
+    old = resume(previous)
+    check(old.returncode == 1 and b"32 MiB" in old.stderr and not server.requests and
+          file.read_bytes() == snapshot, "old CLI changed or accepted a large session")
+    new = resume(candidate)
+    check(new.returncode == 0 and new.stdout.strip() == b"continued" and not new.stderr,
+          ("large session failed", new.stderr[:160]))
+    check(not server.invalid and not server.script and len(server.requests) == 1, "unexpected requests")
+    expected = [[{"type": "text", "text": prompt}] for prompt in [*prompts, "resume-large"]]
+    check(users(server.requests[0]) == expected, "inactive branch leaked into context")
+    with file.open("rb") as inp:
+        check(inp.read(len(snapshot)) == snapshot, "large session overwritten")
+        appended = rows(inp.read())
+    check(appended and appended[0]["parentId"] == leaf["id"] and
+          "continued" in str(appended[-1]), "appended to the wrong branch")
+    print("PASS >32 MiB: v0.1.1 refused without changes, v0.1.2 resumed only the active path")
+
+
+def exercise(previous, candidate, server, base, target):
+    source = {"0.1.1": "0.1.0", "0.1.2": "0.1.1"}[target]
     root, env = setup(server, base)
     sessions = Path(env["PICPP_CONFIG_DIR"]) / "sessions"
     sessions.mkdir()
     file = sessions / "历史 1.jsonl"
-    for cli, version in [(previous, "0.1.0"), (candidate, "0.1.1")]:
+    for cli, version in [(previous, source), (candidate, target)]:
         actual = subprocess.check_output([cli, "--version"], env=env, cwd=root, timeout=10)
         check(actual.decode().strip() == "picpp v" + version, (cli, actual))
 
@@ -55,17 +99,22 @@ def exercise(previous, candidate, server, base):
         check(len(results) == 1 and "fixture instructions" in str(results[0]), "tool history")
         replies = [m["content"] for m in messages if m["role"] == "assistant" and m.get("content")]
         check(replies == [f"answer-{i}" for i in range(1, len(prompts))], "assistant history changed")
-    print("PASS v0.1.0 -> v0.1.1 -> v0.1.0 -> v0.1.1, append-only v3 history, no tool replay")
+    print(f"PASS v{source} -> v{target} -> v{source} -> v{target}, append-only v3 history, no tool replay")
+    if target == "0.1.2":
+        check_large_branch(previous, candidate, server, root, env, file, prompts)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("usage: check_session_upgrade.py PICPP_0_1_0 PICPP_0_1_1")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("previous", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--to-version", choices=["0.1.1", "0.1.2"], default="0.1.1")
+    args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server, tempfile.TemporaryDirectory() as tmp:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            exercise(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), server, Path(tmp))
+            exercise(args.previous.resolve(), args.candidate.resolve(), server, Path(tmp), args.to_version)
         finally:
             server.shutdown()
             thread.join()

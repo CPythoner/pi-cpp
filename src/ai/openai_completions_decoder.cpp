@@ -1,6 +1,7 @@
 #include "ai/openai_completions_decoder.hpp"
 
 #include "ai/streaming_json.hpp"
+#include "ai/context_overflow.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -93,6 +94,10 @@ void OpenAIChatCompletionsDecoder::onSseEvent(SseEvent event) {
 void OpenAIChatCompletionsDecoder::processChunk(const nlohmann::json& chunk) {
     if (!chunk.is_object() || terminal_) return;
 
+    if (contextOverflowError(chunk)) {
+        terminateError("context_length_exceeded", StopReason::Error);
+        return;
+    }
     if (!output_.responseId) {
         if (const auto id = stringValue(chunk, "id"); id && !id->empty()) {
             output_.responseId = *id;
@@ -288,6 +293,10 @@ void OpenAIChatCompletionsDecoder::applyFinishReason(std::string_view reason) {
         output_.errorMessage.reset();
     } else {
         output_.stopReason = StopReason::Error;
+        if (reason == "model_context_window_exceeded" || reason == "context_length_exceeded") {
+            output_.errorMessage = "context_length_exceeded";
+            return;
+        }
         output_.errorMessage = includeErrorDetails_
             ? std::string("Provider finish_reason: ") + std::string(reason)
             : "Provider returned an unknown finish reason";
