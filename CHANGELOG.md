@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+- v0.1.2 增加 `/tree` 和 `/fork <entryId>`，可从指定用户问题之前另开会话。行式终端要求先保存原会话，分叉后手动输入替代问题。
+- C++17 SDK 增加 `SessionTreeNode`、`SessionDocument::tree()` 和 `SessionStore::forkBefore()`。树按深度优先顺序返回扁平索引，分叉仅保留所选父链及其生效标签。见 [S03 / TERM-02](docs/design/v0.1.2.md)。
+
 ## [v0.1.1] - 2026-12-25
 
 - v0.1.1 的 TERM-01 增加行式交互、流式文本、工具执行状态、当前轮取消和 `/help`、`/model` 查询、`/exit`。双终端默认进入对话，管道和重定向自动使用 print。重定向时只有显式 `--approve-stdin` 可从标准输入取得审批。

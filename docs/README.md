@@ -14,7 +14,8 @@
 6. [v0.0.4 工具设计](design/v0.0.4.md)和[验收记录](closeout/v0.0.4.md)列出 SDK 工具行为和发布证据。
 7. [v0.1.0 设计](design/v0.1.0.md)和[验收记录](closeout/v0.1.0.md)覆盖 print、配置、会话与 SDK 安装。
 8. [v0.1.1 设计](design/v0.1.1.md)和[验收记录](closeout/v0.1.1.md)覆盖行式交互、会话恢复和跨版本读写。
-9. 再按主题阅读 `architecture/` 与 `engineering/`。
+9. [v0.1.2 设计与复测](design/v0.1.2.md)记录 S03 / TERM-02 的会话树、问题分叉与旧版互读。
+10. 再按主题阅读 `architecture/` 与 `engineering/`。
 
 ## 2. 文档分类
 

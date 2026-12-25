@@ -57,6 +57,7 @@ pi::coding_agent
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 | v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
+| v0.1.2 | Session tree + compaction | [开发中，已提供会话树和分叉](docs/design/v0.1.2.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -88,7 +89,7 @@ ctest --preset release
 当前开发分支的版本输出
 
 ```text
-picpp v0.1.1
+picpp v0.1.2
 ```
 
 [CodingAgent](include/pi/coding-agent/coding_agent.hpp) 接收工作区和 AgentLoopConfig，默认增加只读文本工具。独立使用 [createReadTool](include/pi/coding-agent/tools.hpp) 时链接 `pi::coding-agent`。参见[独立调用与审批示例](tests/consumer/test_coding_agent_sdk.cpp)。写入、编辑和 Bash 分别由宿主显式启用。
@@ -197,6 +198,14 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 设置 `NO_COLOR=1` 或设置 `TERM=dumb` 可关闭样式。Windows 使用系统控制台的宽字符接口，只有输出已支持虚拟终端序列时才使用颜色。
 
 只要输入或输出被重定向，就自动以 print 方式运行，无需 `-p`。此时不会等待键盘审批。明确启用 `--approve-stdin` 的自动化调用仍按原协议读取审批。v0.1.0 发布包请使用下方的显式 print 命令。
+
+### 在 v0.1.2 开发分支从历史问题分叉
+
+1. 输入 `/tree` 查看会话。每行显示一个条目，缩进表示层级，星号标出当前叶子。找到想改写的 `user` 行，复制开头的条目 ID。这个 ID 与 `--resume` 所需的会话 ID 不同。
+2. 如果当前会话尚未保存，先输入 `/save`。再输入 `/fork 4b12ac90`，把示例 ID 换成上一步的完整条目 ID。
+3. 看到 `Forked session` 后，直接输入修改后的问题。新会话会保留原问题之前的上下文，沿用当前模型和工具。原问题、后续回答和其他分支不会发给模型。
+
+新文件保存在原文件所在目录，原文件仍可用 `--session FILE` 恢复。`--no-session` 禁用这两条命令。C++ 宿主可调用 `SessionDocument::tree()` 和 `SessionStore::forkBefore(entryId, newId)`。后者返回内存快照，调用 `saveAs` 可写入新文件。详见 [S03 / TERM-02](docs/design/v0.1.2.md)。
 
 ### 运行 print 命令行
 
