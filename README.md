@@ -58,7 +58,7 @@ pi::coding_agent
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 | v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
 | v0.1.2 | Session tree + compaction | [会话树、分叉、压缩、用量与长日志](docs/design/v0.1.2.md) · [验收记录](docs/closeout/v0.1.2.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) |
-| v0.1.3 | Anthropic + model catalog | [开发中，已接入 Anthropic Messages、模型目录和跨协议切换](docs/design/v0.1.3.md) |
+| v0.1.3 | Anthropic + model catalog | [开发中，已接入 Anthropic Messages、模型目录、跨协议切换和兼容选项](docs/design/v0.1.3.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -237,6 +237,54 @@ int main() {
 - 可覆盖 `name`、`reasoning`、`input`、`contextWindow`、`maxTokens` 和部分 `cost` 字段。价格单位为每百万 token 美元。提供方的 `baseUrl` 会改变向该提供方发送密钥的目的地址。Cloudflare 目录地址含账户占位符，启用前需要填写完整的 `baseUrl`。
 - `models` 中同名自定义项整条替换内置项。只配置 `models` 的项目保持原先的选择规则。与 v0.1.2 并用时请分开配置目录，旧版无法解析 `modelOverrides`。
 - 目录保留全部协议，运行时仅接受 `openai-completions` 和 `anthropic-messages`。例如快照中 `openai/gpt-4` 使用 `openai-responses`，无法直接启用。协议匹配也不保证提供方的认证方式和兼容选项已适配。见[目录验收](docs/design/v0.1.3.md#目录验收)。
+
+### 配置模型兼容选项（v0.1.3 开发分支）
+
+OpenAI 兼容接口对输出上限、工具结果和推理参数的要求各有不同。若服务只接受 `max_tokens`，要求工具结果带名称，且不接受 `store` 或工具的 `strict` 字段，可在可信目录的 `models.json` 中这样配置。
+
+```json
+{
+  "providers": {
+    "team": {
+      "api": "openai-completions",
+      "baseUrl": "https://example.invalid/v1",
+      "apiKey": "$TEAM_API_KEY",
+      "compat": {
+        "maxTokensField": "max_tokens",
+        "requiresToolResultName": true,
+        "supportsStore": false,
+        "supportsStrictMode": false
+      },
+      "models": [
+        {
+          "id": "group/reasoner",
+          "reasoning": true,
+          "compat": {"supportsDeveloperRole": false, "thinkingFormat": "deepseek"},
+          "thinkingLevelMap": {"high": "high", "off": null}
+        }
+      ]
+    }
+  }
+}
+```
+
+- 未覆盖时，OpenAI 协议默认使用 `max_completion_tokens`，发送 `store: false` 和工具的 `strict: false`，工具结果省略名称。推理模型默认把系统提示放在 `developer` 消息中。仅在请求指定输出上限时发送上限字段。
+- 提供方的 `compat` 作用于其下的模型。单个 `models` 或 `modelOverrides` 项可覆盖同名开关，包括显式的 `false`。思考级别映射按模型设置。不同协议的专用字段不能混用。v0.1.2 无法解析这些新字段。
+- SDK 直接构造模型时设置 `Model::compat`。用 `loadModelConfig` 时，协议和模型选项在加载时绑定，修改文件后要重新加载。每次调用的参数可通过 `StreamOptions::inference` 或 `AgentLoopConfig::inference` 指定。
+
+```cpp
+#include <pi/coding-agent/config.hpp>
+
+pi::agent::AgentLoopConfig reasoner(const std::filesystem::path& trustedConfig) {
+    using namespace pi::coding_agent;
+    auto cfg = loadModelConfig(trustedConfig, ModelSelection{"team", "group/reasoner"});
+    cfg.maxTokens = 4096;
+    cfg.inference.reasoningEffort = "high";
+    return cfg;
+}
+```
+
+Anthropic 的扩展思考另需设置 `inference.thinkingEnabled = true`。缓存默认关闭。开启缓存后，填写的 `sessionId` 可能用作缓存键。如果模型启用 `sendSessionAffinityHeaders`，还会作为请求头发送。请使用不含敏感信息的可打印 ASCII 标识。CLI 不会自动发送本地会话 ID。完整字段和测试范围见[兼容开关验收](docs/design/v0.1.3.md#兼容开关验收)。
 
 ### 使用行式对话
 
