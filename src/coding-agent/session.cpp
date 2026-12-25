@@ -214,50 +214,116 @@ fs::path location(const fs::path& path) {
             path.native().find(fs::path::value_type{}) == fs::path::string_type::npos);
     return fs::absolute(path);
 }
-} // namespace
 
-SessionDocument parseSession(const std::string& jsonl) {
-    if (jsonl.size() > detail::maxSessionBytes) throw std::runtime_error("session exceeds 32 MiB");
-    SessionDocument doc;
-    std::unordered_set<std::string> ids;
-    std::size_t line = 0;
-    std::istringstream input(jsonl);
-    std::string text;
-    while (std::getline(input, text)) {
-        ++line;
-        if (text.find_first_not_of(" \t\r") == std::string::npos) continue;
+class SessionParser {
+  public:
+    explicit SessionParser(std::function<void(SessionEntry&&)> visit) : visit_(std::move(visit)) {}
+
+    void feed(std::string_view bytes) {
+        while (!bytes.empty()) {
+            const auto end = bytes.find('\n');
+            const auto part = bytes.substr(0, end);
+            if (part.size() >= detail::lineLimit - pending_.size())
+                throw std::runtime_error("session line too large at line " + std::to_string(line_ + 1));
+            if (end == std::string_view::npos) {
+                pending_.append(part.data(), part.size());
+                return;
+            }
+            if (pending_.empty()) {
+                parseLine(part);
+            } else {
+                pending_.append(part.data(), part.size());
+                parseLine(pending_);
+                pending_.clear();
+            }
+            bytes.remove_prefix(end + 1);
+        }
+    }
+
+    SessionScanResult finish() {
+        if (!pending_.empty()) parseLine(pending_);
+        if (result_.header.wire.is_null()) throw std::runtime_error("missing session header");
+        return std::move(result_);
+    }
+
+  private:
+    void parseLine(std::string_view text) {
+        ++line_;
+        if (text.find_first_not_of(" \t\r") == std::string_view::npos) return;
+        SessionEntry entry{};
         try {
-            require(text.find('\0') == std::string::npos);
+            require(text.find('\0') == std::string_view::npos);
             auto row = Json::parse(
-                text,
+                text.begin(), text.end(),
                 [](int depth, Json::parse_event_t, Json&) {
                     require(depth <= 128);
                     return true;
                 },
                 false);
-            if (doc.header.wire.is_null()) {
+            if (result_.header.wire.is_null()) {
                 validateHeader(row);
-                doc.header.wire = std::move(row);
-            } else if (row.is_discarded()) {
-                doc.skippedLines.push_back(line);
-            } else {
-                const auto ms = timestamp(row);
-                auto id = field(row, "id");
-                const auto& parent = row.at("parentId");
-                require(parent.is_null() || ids.count(parent.get<std::string>()) != 0);
-                require(!id.empty() && ids.insert(id).second);
-                auto kind = validatePayload(row);
-                doc.entries.push_back({kind, std::move(row), ms});
-                doc.leaf = doc.entries.size() - 1;
+                result_.header.wire = std::move(row);
+                return;
             }
+            if (row.is_discarded()) {
+                result_.skippedLines.push_back(line_);
+                return;
+            }
+            const auto ms = timestamp(row);
+            auto id = field(row, "id");
+            const auto& parent = row.at("parentId");
+            require(parent.is_null() || ids_.count(parent.get<std::string>()) != 0);
+            require(!id.empty() && ids_.insert(std::move(id)).second);
+            entry = {validatePayload(row), std::move(row), ms};
         } catch (const std::exception&) {
-            throw std::runtime_error(std::string(doc.header.wire.is_null() ? "expected v3 session header"
-                                                                           : "invalid session entry") +
-                                     " at line " + std::to_string(line));
+            throw std::runtime_error(std::string(result_.header.wire.is_null() ? "expected v3 session header"
+                                                                               : "invalid session entry") +
+                                     " at line " + std::to_string(line_));
         }
+        // Keep caller exceptions distinct from malformed input.
+        visit_(std::move(entry));
+        ++result_.entryCount;
     }
-    if (doc.header.wire.is_null()) throw std::runtime_error("missing session header");
+
+    std::function<void(SessionEntry&&)> visit_;
+    SessionScanResult result_;
+    std::unordered_set<std::string> ids_;
+    std::size_t line_ = 0;
+    std::string pending_;
+};
+
+template <typename Read>
+SessionDocument collectDocument(Read read) {
+    SessionDocument doc;
+    SessionParser parser([&](SessionEntry&& entry) { doc.entries.push_back(std::move(entry)); });
+    read(parser);
+    auto result = parser.finish();
+    doc.header = std::move(result.header);
+    doc.skippedLines = std::move(result.skippedLines);
+    if (!doc.entries.empty()) doc.leaf = doc.entries.size() - 1;
     return doc;
+}
+
+void appendRow(std::string& bytes, const Json& row) {
+    const auto text = row.dump();
+    if (text.size() >= detail::lineLimit) throw std::runtime_error("session line too large");
+    if (text.size() >= detail::maxSessionBytes - bytes.size())
+        throw std::runtime_error("session exceeds 256 MiB");
+    bytes += text;
+    bytes += '\n';
+}
+} // namespace
+
+SessionDocument parseSession(const std::string& jsonl) {
+    if (jsonl.size() > detail::maxSessionBytes) throw std::runtime_error("session exceeds 256 MiB");
+    return collectDocument([&](SessionParser& parser) { parser.feed(jsonl); });
+}
+
+SessionScanResult scanSessionFile(const fs::path& file, const std::function<void(const SessionEntry&)>& visit) {
+    if (!visit) throw std::invalid_argument("missing session visitor");
+    SessionParser parser(visit);
+    detail::readSessionFile(location(file), [&](std::string_view block) { parser.feed(block); });
+    return parser.finish();
 }
 
 std::string SessionDocument::dump() const {
@@ -304,9 +370,6 @@ std::vector<SessionTreeNode> SessionDocument::tree() const {
     return result;
 }
 
-SessionStore::SessionStore(fs::path file, std::string bytes)
-    : file_(std::move(file)), bytes_(std::move(bytes)), document_(parseSession(bytes_)) {}
-
 SessionHeader makeSessionHeader(const fs::path& workspace, const std::string& id) {
     Json header = {{"type", "session"},
                    {"version", 3},
@@ -318,14 +381,18 @@ SessionHeader makeSessionHeader(const fs::path& workspace, const std::string& id
 }
 
 SessionStore SessionStore::inMemory(const fs::path& workspace, const std::string& id) {
-    return SessionStore({}, makeSessionHeader(workspace, id).wire.dump() + "\n");
+    SessionStore store;
+    store.document_.header = makeSessionHeader(workspace, id);
+    store.memoryBytes_ = store.document_.header.wire.dump().size() + 1;
+    if (store.memoryBytes_ > detail::lineLimit) throw std::runtime_error("session line too large");
+    return store;
 }
 
 SessionStore SessionStore::create(const fs::path& file, const fs::path& workspace,
                                   const std::string& id) {
     auto store = inMemory(workspace, id);
     store.file_ = location(file);
-    detail::writeSessionFile(store.file_, {}, store.bytes_);
+    store.version_ = detail::writeSessionFile(store.file_, {}, store.document_.header.wire.dump() + "\n");
     return store;
 }
 
@@ -340,7 +407,7 @@ SessionStore SessionStore::forkBefore(const std::string& entryId, const std::str
     auto header = document_.header.wire;
     if (header.at("id") == newId) throw std::runtime_error("fork needs a new session id");
     if (!file_.empty()) {
-        if (detail::readSessionFile(file_) != bytes_) throw std::runtime_error("session changed");
+        detail::verifySessionFile(file_, *version_);
         header["parentSession"] = file_.u8string();
     } else {
         header.erase("parentSession");
@@ -348,12 +415,13 @@ SessionStore SessionStore::forkBefore(const std::string& entryId, const std::str
     header["id"] = newId;
     header["timestamp"] = now();
     validateHeader(header);
-    auto bytes = header.dump() + "\n";
+    std::string bytes;
+    appendRow(bytes, header);
     Json parent = nullptr;
     auto retain = [&](Json row) {
         row["parentId"] = parent;
         parent = row.at("id");
-        bytes += row.dump() + "\n";
+        appendRow(bytes, row);
     };
     // Labels can be parents themselves. Re-chain the path first, then add effective labels.
     const auto labels = labelsFor(document_.entries);
@@ -367,7 +435,10 @@ SessionStore SessionStore::forkBefore(const std::string& entryId, const std::str
     }
     std::sort(kept.begin(), kept.end(), [](auto a, auto b) { return a.order < b.order; });
     for (auto label : kept) retain(document_.entries[label.index].wire);
-    return SessionStore({}, std::move(bytes));
+    SessionStore fork;
+    fork.document_ = parseSession(bytes);
+    fork.memoryBytes_ = bytes.size();
+    return fork;
 }
 
 SessionStore SessionStore::saveAs(const fs::path& file, const std::string& id) const {
@@ -375,26 +446,34 @@ SessionStore SessionStore::saveAs(const fs::path& file, const std::string& id) c
     auto header = document_.header.wire;
     if (!file_.empty()) {
         if (header.at("id") == id) throw std::runtime_error("copy needs a new session id");
-        if (detail::readSessionFile(file_) != bytes_) throw std::runtime_error("session changed");
+        detail::verifySessionFile(file_, *version_);
         header["timestamp"] = now();
     }
     header["id"] = id;
     validateHeader(header);
     checkWriteFields(header);
-    auto bytes = header.dump() + "\n";
+    std::string bytes;
+    appendRow(bytes, header);
     for (const auto& entry : document_.entries) {
         checkWriteFields(entry.wire);
-        bytes += entry.wire.dump() + "\n";
+        appendRow(bytes, entry.wire);
     }
-    SessionStore copy(location(file), std::move(bytes));
+    SessionStore copy;
+    copy.file_ = location(file);
+    copy.document_ = parseSession(bytes);
     copy.document_.leaf = document_.leaf;
-    detail::writeSessionFile(copy.file_, {}, copy.bytes_);
+    copy.version_ = detail::writeSessionFile(copy.file_, {}, bytes);
     return copy;
 }
 
 SessionStore SessionStore::open(const fs::path& file, const fs::path& workspace) {
-    auto path = location(file);
-    SessionStore store(path, detail::readSessionFile(path));
+    SessionStore store;
+    store.file_ = location(file);
+    store.document_ = collectDocument([&](SessionParser& parser) {
+        store.version_ = detail::readSessionFile(store.file_, [&](std::string_view block) {
+            parser.feed(block);
+        });
+    });
     if (fs::u8path(field(store.document_.header.wire, "cwd")) != root(workspace))
         throw std::runtime_error("session belongs to another workspace");
     return store;
@@ -445,8 +524,7 @@ SessionContext SessionStore::navigate(const std::string& targetId,
     if (path.empty()) throw std::runtime_error("unknown entry id");
     const auto previous = document_.leaf;
     if (previous == path.back()) return document_.context();
-    if (!file_.empty() && detail::readSessionFile(file_) != bytes_)
-        throw std::runtime_error("session changed");
+    if (!file_.empty()) detail::verifySessionFile(file_, *version_);
     const auto& target = document_.entries[path.back()];
     if (target.kind == Kind::CustomMessage ||
         (target.kind == Kind::Message && target.wire.at("message").at("role") == "user"))
@@ -474,7 +552,7 @@ SessionContext SessionStore::navigate(const std::string& targetId,
 }
 
 std::string SessionStore::append(Json payload) {
-    require(!bytes_.empty());
+    require(file_.empty() ? memoryBytes_ != 0 : version_ != nullptr);
     if (!document_.skippedLines.empty()) throw std::runtime_error("cannot append to damaged session");
     require(!payload.contains("id") && !payload.contains("parentId") && !payload.contains("timestamp"));
     Kind kind;
@@ -492,13 +570,16 @@ std::string SessionStore::append(Json payload) {
     payload["parentId"] = document_.leaf ? entries.at(*document_.leaf).wire.at("id") : Json(nullptr);
     payload["timestamp"] = now();
     const auto ms = timestamp(payload);
-    auto suffix = payload.dump() + "\n";
-    if (bytes_.back() != '\n') suffix.insert(0, 1, '\n');
-    if (!file_.empty())
-        detail::writeSessionFile(file_, bytes_, suffix);
-    else if (suffix.size() > detail::maxSessionBytes - bytes_.size())
-        throw std::runtime_error("session exceeds 32 MiB");
-    bytes_ += suffix;
+    std::string suffix;
+    if (version_ && !version_->endsWithLf) suffix += '\n';
+    appendRow(suffix, payload);
+    if (!file_.empty()) {
+        version_ = detail::writeSessionFile(file_, version_, suffix);
+    } else {
+        if (suffix.size() > detail::maxSessionBytes - memoryBytes_)
+            throw std::runtime_error("session exceeds 256 MiB");
+        memoryBytes_ += suffix.size();
+    }
     entries.push_back({kind, std::move(payload), ms});
     document_.leaf = entries.size() - 1;
     return id;

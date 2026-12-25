@@ -243,6 +243,21 @@ def main():
             if actual != expected:
                 raise RuntimeError(f"{task['file']}: C++ {actual!r} != pi {expected!r}")
         print(f"PASS stats: {len(tasks)} active session totals and context windows")
+        # Split a four-byte character across both native and pinned pi buffer boundaries.
+        raw = json.dumps(dict(user, message=dict(user["message"], content="😀end")), ensure_ascii=False).encode()
+        prefix = json.dumps(header).encode() + b"\r\n"
+        scan_files = []
+        for boundary in (65536, 1024 * 1024):
+            for offset in (1, 2, 3):
+                pad = boundary - offset - len(prefix) - raw.index("😀".encode())
+                path = cwd / f"scan-{boundary}-{offset}.jsonl"
+                path.write_bytes(prefix + b" " * pad + raw + [b"", b"\r\n", b"\n{bad\n"][offset - 1])
+                scan_files.append(str(path))
+        reference = run([*ts, "scan"], scan_files)
+        scans = run([cpp, "scan"], scan_files)
+        if len(scans) != len(scan_files) or scans != reference:
+            raise RuntimeError("streamed JSONL records differ from pi")
+        print(f"PASS scan: {len(scans)} split UTF-8, CRLF and unterminated records")
         print(f"PASS session: {len(files)} wire cases, {len(files) - 1} contexts and trees")
 
 

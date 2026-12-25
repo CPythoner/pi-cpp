@@ -27,6 +27,17 @@ int main(int argc, char** argv) {
     }
     Json files;
     std::cin >> files;
+    if (argc == 2 && std::string(argv[1]) == "scan") {
+        for (const auto& file : files) {
+            Json rows = Json::array();
+            const auto result = scanSessionFile(file.get<std::string>(), [&](const SessionEntry& entry) {
+                rows.push_back(entry.wire);
+            });
+            if (rows.size() != result.entryCount) return 1;
+            std::cout << Json{{"header", result.header.wire}, {"rows", rows}}.dump() << '\n';
+        }
+        return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "stats") {
         for (const auto& item : files) {
             const auto store = SessionStore::open(item.at("file").get<std::string>(), ".");

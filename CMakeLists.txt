@@ -94,6 +94,12 @@ target_include_directories(pi_coding_agent
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
 )
 target_link_libraries(pi_coding_agent PUBLIC pi::agent)
+if(WIN32)
+    target_link_libraries(pi_coding_agent PRIVATE bcrypt)
+elseif(NOT APPLE)
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    target_link_libraries(pi_coding_agent PRIVATE OpenSSL::Crypto)
+endif()
 
 add_executable(picpp apps/picpp/main.cpp apps/picpp/terminal.cpp apps/picpp/print.cpp apps/picpp/repl.cpp)
 target_include_directories(picpp PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")

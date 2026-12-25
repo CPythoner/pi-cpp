@@ -35,6 +35,8 @@ int main(int argc, char** argv) {
     if (state.errorMessage) return 1;
     for (const auto& message : state.messages) session.appendMessage(message);
     session.saveAs("../sdk.jsonl", "consumer");
+    const auto scan = scanSessionFile("../sdk.jsonl", [](const SessionEntry&) {});
+    if (!scan.skippedLines.empty() || scan.entryCount != state.messages.size() + 1) return 1;
     auto found = SessionStore::find("..", ".", "consumer");
     if (!found || found->document().branch().size() != state.messages.size() + 1) return 1;
     const auto tree = found->document().tree();

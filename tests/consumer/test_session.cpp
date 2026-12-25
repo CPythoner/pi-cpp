@@ -752,4 +752,105 @@ TEST_CASE("session totals reject invalid numbers instead of wrapping") {
     state.messages = {reply};
     CHECK_THROWS(getSessionStats(state));
 }
+
+TEST_CASE("streaming scan handles split UTF-8, CRLF, empty lines, missing LF and visitor errors") {
+    Project p;
+    const auto header = makeSessionHeader(p.root, "scan").wire.dump();
+    Json row{{"type", "message"}, {"id", "a"}, {"parentId", nullptr},
+             {"timestamp", "2026-12-25T00:00:00.000Z"},
+             {"message", {{"role", "user"}, {"content", "中文😀"}, {"timestamp", 1}}}};
+    auto raw = row.dump();
+    std::string data = "\r\n" + header + "\r\n";
+    data += std::string(65535 - data.size() - raw.find("中文"), ' ') + raw;
+    p.put(data);
+    std::size_t seen = 0;
+    const auto result = scanSessionFile(p.file, [&](const SessionEntry& e) {
+        CHECK(e.wire == row);
+        ++seen;
+    });
+    CHECK(result.header.wire.at("id") == "scan");
+    CHECK(result.entryCount == 1);
+    CHECK(seen == 1);
+    CHECK(result.skippedLines.empty());
+    CHECK_THROWS_WITH(scanSessionFile(p.file, [](const SessionEntry&) {
+        throw std::runtime_error("visitor stopped");
+    }), "visitor stopped");
+    auto s = SessionStore::open(p.file, p.root);
+    CHECK(s.document().dump() == parseSession(data).dump());
+    s.appendMessage(ai::UserMessage{std::string(150000, 'x'), 2});
+    s.appendMessage(ai::UserMessage{"尾", 3});
+    CHECK(readFile(p.file).find(data + "\n") == 0);
+    CHECK(scanSessionFile(p.file, [](const SessionEntry&) {}).entryCount == 3);
+    p.put(data + "\n\n{bad\r\n{");
+    const auto damaged = scanSessionFile(p.file, [](const SessionEntry&) {});
+    CHECK(damaged.skippedLines == std::vector<std::size_t>{5, 6});
+    p.put(data + "\n" + raw);
+    CHECK_THROWS(scanSessionFile(p.file, [](const SessionEntry&) {}));
+    row["parentId"] = "absent";
+    p.put(header + "\n" + row.dump());
+    CHECK_THROWS(scanSessionFile(p.file, [](const SessionEntry&) {}));
+}
+
+TEST_CASE("an exact block boundary can be appended repeatedly without losing bytes") {
+    Project p;
+    const auto header = makeSessionHeader(p.root, "aligned").wire.dump();
+    const auto bytes = header + std::string(65535 - header.size(), ' ') + "\n";
+    p.put(bytes);
+    auto s = SessionStore::open(p.file, p.root);
+    s.appendMessage(ai::UserMessage{"one", 1});
+    s.appendMessage(ai::UserMessage{"two", 2});
+    CHECK(readFile(p.file).find(bytes) == 0);
+    CHECK(SessionStore::open(p.file, p.root).document().entries.size() == 2);
+    fs::resize_file(p.file, 256 * 1024 * 1024 + 1);
+    CHECK_THROWS(SessionStore::open(p.file, p.root));
+    CHECK_THROWS(scanSessionFile(p.file, [](const SessionEntry&) {}));
+}
+
+TEST_CASE("large sessions stream, reopen old branches and reject same-size edits") {
+    Project p;
+    auto header = makeSessionHeader(p.root, "large").wire.dump();
+    Json row{{"type", "message"}, {"id", "root"}, {"parentId", nullptr},
+             {"timestamp", "2026-12-25T00:00:00.000Z"},
+             {"message", {{"role", "user"}, {"content", "root"}, {"timestamp", 1}}}};
+    {
+        std::ofstream out(p.file, std::ios::binary);
+        out << header << '\n' << row.dump() << '\n';
+        row["parentId"] = "root";
+        row["message"]["content"] = std::string(128 * 1024, 'x');
+        for (int i = 0; i < 256; ++i) {
+            row["id"] = std::to_string(i);
+            out << row.dump() << '\n';
+        }
+    }
+    const auto original = fs::file_size(p.file);
+    REQUIRE(original > 32 * 1024 * 1024);
+    std::size_t seen = 0;
+    auto scanned = scanSessionFile(p.file, [&](const SessionEntry&) { ++seen; });
+    CHECK(seen == 257);
+    CHECK(scanned.entryCount == seen);
+    {
+        auto store = SessionStore::find(p.base, p.root, "large");
+        REQUIRE(store);
+        CHECK(store->document().branch("0").size() == 2);
+        store->appendMessage(ai::UserMessage{"continue", 4});
+    }
+    auto store = SessionStore::open(p.file, p.root);
+    CHECK(store.document().context().messages.size() == 3);
+    CHECK(store.document().branch("0").size() == 2);
+    const auto length = fs::file_size(p.file);
+    REQUIRE(length > original);
+    const auto stamp = fs::last_write_time(p.file);
+    {
+        std::fstream edit(p.file, std::ios::binary | std::ios::in | std::ios::out);
+        edit.seekp(16 * 1024 * 1024 + 64000);
+        edit.put('z');
+    }
+    fs::last_write_time(p.file, stamp);
+    CHECK_THROWS(store.appendMessage(ai::UserMessage{"stale", 5}));
+    CHECK_THROWS(store.forkBefore("0", "child"));
+    CHECK_THROWS(store.navigate("0"));
+    CHECK_THROWS(store.saveAs(p.base / "other.jsonl", "copy"));
+    CHECK(fs::file_size(p.file) == length);
+    CHECK_FALSE(fs::exists(p.base / "other.jsonl"));
+}
 } // namespace

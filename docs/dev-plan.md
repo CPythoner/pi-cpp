@@ -438,7 +438,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **S03 / TERM-02 本地通过** 手动 `/compact [补充要求]` 与 CompactionEntry。见[三平台验收和 v0.1.1 读回](design/v0.1.2.md#手动压缩验收)。
 - [x] **S03 / TERM-02 本地通过** 交互终端自动压缩和单次溢出恢复。见[上下文设计](architecture/context.md)和[三平台验收](design/v0.1.2.md#自动压缩验收)。
 - [x] **S03 / TERM-02 本地通过** token/context/cost 状态、模型单价与 `/session`。见[统计与跨版本验收](design/v0.1.2.md#用量状态验收)。
-- [ ] **未开始** 长 session 流式读取基础。
+- [ ] **S03 开发中** 长 session 流式读取基础与内存趋势。
 - [x] **S03 本地通过** 分叉保留原文件，选支、分支摘要、手动与自动压缩均已验证历史 JSONL 前缀不变。
 
 ---

@@ -68,7 +68,13 @@ if (process.argv[3] === "stats") {
         console.log(JSON.stringify(session.getSessionStats()));
     }
 }
-const files: string[] = ["navigate", "compact", "auto", "stats"].includes(process.argv[3]) ? [] : inputs;
+if (process.argv[3] === "scan") {
+    for (const file of inputs) {
+        const [header, ...rows] = loadEntriesFromFile(file);
+        console.log(JSON.stringify({ header, rows }));
+    }
+}
+const files: string[] = ["navigate", "compact", "auto", "stats", "scan"].includes(process.argv[3]) ? [] : inputs;
 if (process.argv[3] === "exchange") {
     // Open a C++ log in a real pi manager. Also flush a separate pi log.
     const cwd = process.cwd();
