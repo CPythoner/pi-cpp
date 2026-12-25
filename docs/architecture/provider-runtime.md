@@ -1,7 +1,7 @@
 # Provider Runtime：Public API、Transport 与 Protocol Decoder 分层
 
 > 引入版本：v0.0.2。  
-> 主要代码：`include/pi/ai/provider.hpp`、`include/pi/ai/openai_compatible.hpp`、`src/ai/openai_provider.*`、`src/ai/openai_request.*`、`src/ai/openai_completions_decoder.*`、`src/ai/http.*`。
+> 主要代码：`include/pi/ai/provider.hpp`、`include/pi/ai/openai_compatible.hpp`、`include/pi/ai/anthropic_messages.hpp`、`src/ai/http_provider.cpp`、`src/ai/anthropic_decoder.cpp`、`src/ai/openai_request.*`、`src/ai/openai_completions_decoder.*`、`src/ai/http.*`。
 
 ## 1. 这份文档解决什么问题
 
@@ -17,7 +17,7 @@ provider protocol semantics
 public event stream
 ```
 
-如果这些职责混在一个类里，后续增加 Anthropic、OpenAI Responses、Gemini、代理服务或新的 HTTP 实现时，会同时牵动 public API、网络层和协议层。
+如果这些职责混在一个类里，后续增加 OpenAI Responses、Gemini、代理服务或新的 HTTP 实现时，会同时牵动 public API、网络层和协议层。
 
 pi-cpp v0.0.2 因此形成了稳定分层。
 
@@ -27,15 +27,20 @@ pi-cpp v0.0.2 因此形成了稳定分层。
 flowchart TB
     APP["External C++ consumer"] --> P["pi::ai::Provider"]
     P --> F["OpenAICompatibleProvider"]
-    F --> CORE["OpenAIProviderCore"]
-    CORE --> REQ["openai_request"]
+    P --> A["AnthropicMessagesProvider"]
+    F --> O["OpenAIProviderCore"]
+    O --> CORE["streamHttp"]
+    A --> CORE
+    CORE --> REQ["openai_request / anthropic_request"]
     CORE --> RETRY["retry policy"]
     CORE --> HTTP["HttpTransport"]
     HTTP --> CPR["CPR / libcurl"]
     HTTP --> SSE["raw response chunks"]
     SSE --> PARSER["SseParser"]
     PARSER --> DEC["OpenAIChatCompletionsDecoder"]
-    DEC --> ES["AssistantMessageEventStream"]
+    PARSER --> AD["AnthropicDecoder"]
+    AD --> ES["AssistantMessageEventStream"]
+    DEC --> ES
     ES --> APP
 ```
 
@@ -141,9 +146,9 @@ OpenAICompatibleProvider
 
 因此 public facade 不应该叫 `OpenAIChatCompletionsProvider`，否则未来扩展会把 API 名称锁死在单一协议上。
 
-## 6. OpenAIProviderCore：Lifecycle Orchestration
+## 6. 共享 HTTP 生命周期
 
-private `OpenAIProviderCore` 负责把各个部件编排起来，而不是负责解析协议。
+v0.1.3 的 [streamHttp](../../src/ai/http_provider.cpp) 管理两个协议的发送过程。`OpenAIProviderCore` 保留可注入的测试入口。Anthropic 通过 `x-api-key` 访问 `/v1/messages`，禁用重定向，收到 `message_stop` 才会完成正常输出。请求构造和事件语义见 [Anthropic 设计](../design/v0.1.3.md)。
 
 主要职责：
 
@@ -384,7 +389,7 @@ return EventStream
 
 之后 producer 仍有自己所需的生命周期。
 
-后续如果把 detached thread 改为 executor/thread pool，也必须保持“worker 不悬挂引用调用栈对象”的原则。
+v0.1.3 使用 `std::async(std::launch::async, …)` 启动 HTTP 请求。只有返回给消费者的流句柄及其副本持有 `shared_future`。解码器自身的队列句柄不持有任务，防止在生产线程上等待自己。收到终态时，HTTP 回调可能仍在返回，最后一个消费端句柄的析构会等待传输完成清理。要提前中止长请求，先通过 `CancellationToken` 取消，再释放流。
 
 ## 14. Test Seams
 

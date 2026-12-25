@@ -1,7 +1,7 @@
 # Retry 与 Error Semantics：容错也是可观察行为
 
 > 建立版本：v0.0.2。  
-> 主要代码：`src/ai/retry.*`、`src/ai/openai_provider.*`、`src/ai/http.*`。  
+> 主要代码：`src/ai/retry.*`、`src/ai/http_provider.cpp`、`src/ai/http.*`。
 > 兼容来源：pi `v0.80.0` 使用的 `openai-node 6.26.0`。
 
 ## 1. 为什么 Retry 需要独立文档

@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+- v0.1.3 开发分支增加 [Anthropic Messages](docs/design/v0.1.3.md)。SDK 与 CLI 支持 API key、流式文本、思考签名、工具调用、用量、费用和停止原因。模型仍需显式配置。
+- OpenAI 与 Anthropic 共用 HTTP 请求生命周期管理。最后一个消费端流句柄释放时等待后台请求完成清理。
+
 ## [v0.1.2] - 2026-12-25
 
 - v0.1.2 修复 macOS 上 Bash 子进程偶发以 126 退出的问题。父进程已建立独立进程组时，子进程核实组 ID 后继续执行。见[候选包验收](docs/closeout/v0.1.2.md)。

@@ -15,7 +15,8 @@
 7. [v0.1.0 设计](design/v0.1.0.md)和[验收记录](closeout/v0.1.0.md)覆盖 print、配置、会话与 SDK 安装。
 8. [v0.1.1 设计](design/v0.1.1.md)和[验收记录](closeout/v0.1.1.md)覆盖行式交互、会话恢复和跨版本读写。
 9. [v0.1.2 设计与复测](design/v0.1.2.md)记录 S03 / TERM-02 的会话树、问题分叉、上下文压缩、用量与旧版互读，含[长日志内存实测](design/v0.1.2.md#长会话验收)和[三端分发包验收](closeout/v0.1.2.md)。
-10. 再按主题阅读 `architecture/` 与 `engineering/`。
+10. [v0.1.3 设计与验收](design/v0.1.3.md)记录 M01 的 Anthropic Messages 协议、签名回传与上游对照。
+11. 再按主题阅读 `architecture/` 与 `engineering/`。
 
 ## 2. 文档分类
 
@@ -52,6 +53,7 @@
 - [v0.1.0](design/v0.1.0.md)
 - [v0.1.1](design/v0.1.1.md)
 - [v0.1.2](design/v0.1.2.md)
+- [v0.1.3](design/v0.1.3.md)
 
 设计文档可以引用 `architecture/` 和 `engineering/`，但不应复制整篇长期知识。
 
