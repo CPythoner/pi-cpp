@@ -179,6 +179,7 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 | 命令 | 效果 |
 | --- | --- |
 | `/model team/group/fast` | 按唯一 ID 或 provider/ID 切换。保留历史，下次请求会把上下文发给新模型。仅本次运行生效。 |
+| `/session` | v0.1.2 开发版可查看当前会话、消息和工具计数、token 用量、费用与上下文占用。 |
 | `/save` | 首次保存到配置目录下的 `sessions`，显示会话 ID 和文件路径。此后每轮追加。已有文件时仅显示当前 ID。 |
 | `/save 备份 1.jsonl` | 整行剩余文字作为路径，无需引号。独占创建文件并切换到新文件，目标已存在时拒绝覆盖。 |
 | `/new` 或 `/clear` | 保留当前模型和工具，重新从空白内存会话开始。未保存的历史会丢弃，旧文件保留。 |
@@ -198,6 +199,23 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 设置 `NO_COLOR=1` 或设置 `TERM=dumb` 可关闭样式。Windows 使用系统控制台的宽字符接口，只有输出已支持虚拟终端序列时才使用颜色。
 
 只要输入或输出被重定向，就自动以 print 方式运行，无需 `-p`。此时不会等待键盘审批。明确启用 `--approve-stdin` 的自动化调用仍按原协议读取审批。v0.1.0 发布包请使用下方的显式 print 命令。
+
+### 在 v0.1.2 开发分支查看用量
+
+在交互终端输入 `/session`。查询不会调用模型或修改日志，在 `--no-session` 下也能查看内存里的活动消息。Tokens 累加当前对话中各次请求记录的用量。Context 表示当前窗口占用，包含估算时标注 `estimated`。刚压缩后显示 `unknown`，直到模型返回新的有效用量。
+
+可在 `models.json` 的单个模型对象中设置 `cost`。以下为虚构的每百万 token 美元单价，需按实际服务填写四个非负数值。
+
+```json
+{
+  "id": "group/primary",
+  "cost": {"input": 2, "output": 4, "cacheRead": 1, "cacheWrite": 3}
+}
+```
+
+Recorded cost 仅汇总当前活动回复已记录的金额。缺少费率或用量时可能少计，摘要请求也不计入。切换分支或压缩后数值可能降低。详见[统计示例和 SDK 用法](docs/architecture/context.md#6-如何理解-session-的三组数字)。
+
+**与 v0.1.1 共用会话时**，旧版可以读回带费用的 JSONL，但无法识别模型配置中的 `cost` 字段。两版并用时用 `--config-dir` 指定各自的配置目录，旧版配置省略 `cost`。用 `--session FILE` 指向同一会话文件，避免两个进程同时写入。
 
 ### 在 v0.1.2 开发分支切换会话分支
 

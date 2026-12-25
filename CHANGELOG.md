@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- v0.1.2 增加 `/session` 和 SDK 的 `getSessionStats`，分别显示活动消息的累计用量、已记录费用和模型窗口占用。`models.json` 支持按模型配置输入、输出和缓存读写单价。
 - v0.1.2 交互终端默认在接近上下文上限时生成摘要，确认溢出且无输出时最多压缩重试一次。`--no-auto-compact` 可关闭自动请求。SDK 新增 `autoCompactionAction`。见[上下文设计](docs/architecture/context.md)。
 - v0.1.2 增加交互命令 `/compact [补充要求]` 和 C++ SDK 的 `CompactionEntry`。可手动概括当前分支的早期历史，保留最近消息。成功时只追加一条 v3 记录，摘要请求失败或取消时原会话保持不变。
 - v0.1.2 支持 `/tree ID` 同文件选支和 `/tree ID --summarize` 可选分支摘要。纯切换不写盘，生成摘要或继续对话时仅追加新记录。SDK 增加当前位置、离开路径查询、选支和独立模型摘要请求。

@@ -89,7 +89,33 @@ flowchart LR
 
 **错误识别。** CLI 的 OpenAI 兼容请求默认隐藏错误正文。HTTP 400、413、422 只截取至多 4,096 字节用于识别结构化错误。支持 `error.code` 或 `error.type` 为 `context_length_exceeded`、`model_context_window_exceeded`，以及对应的 SSE 错误或结束原因。普通 400、限流和仅有人类可读描述的错误不会被推断为溢出。服务端凭据和错误正文不随该标记写入日志。
 
-## 6. 验证与后续约束
+## 6. 如何理解 /session 的三组数字
+
+[统计实现](../../src/coding-agent/session_stats.cpp) · [SDK 接口](../../include/pi/coding-agent/session.hpp) · [模型计价](../../src/ai/openai_completions_decoder.cpp)
+
+终端在两轮之间读取当前 Agent 状态，查询本身不会发送请求或写入日志。以下例子使用测试用的虚构费率。第一轮返回 1,000 个提示 token，其中缓存读取 100、缓存写入 50，另有 50 个输出 token。
+
+```text
+Messages: 2 (user 1, assistant 1, tool results 0)
+Tool calls: 0
+Tokens: 1050 (input 850, output 50, cache read 100, cache write 50)
+Recorded cost: $0.00215
+Context: 1050 / 128000 (0.82%)
+```
+
+| 字段 | 来源 | 何时变化 |
+| --- | --- | --- |
+| Tokens | 当前活动消息中每条助手回复的四项 usage 之和，包含有用量的失败回复 | 每次请求都可能再次处理旧输入，因此多轮累加会大于当前窗口占用。切支、分叉或压缩后按新的活动消息重新统计。 |
+| Recorded cost | 当前活动助手消息中已记录的 `usage.cost.total` 相加 | 沿用生成时的费率。换模型或修改配置不追溯计价。没有价格或用量的部分按零累加。 |
+| Context | 最近一次有效模型用量，加上其后消息的估算值，分母是当前模型的窗口 | 包含估算时显示 `estimated`。没有配置窗口时显示 `unknown window`。刚压缩后显示 `unknown`，直到收到有效新用量。 |
+
+例子中每百万 token 的输入、输出、缓存读写费率依次为 2、4、1、3 美元。金额为 `(850 × 2 + 50 × 4 + 100 × 1 + 50 × 3) / 1,000,000`。缓存项已从普通输入中扣除。无定价和确实免费都可能产生零值。摘要请求、其他分支和已被摘要替代的回复不在活动消息里，因此实际账单可能更高。
+
+对照第 3 节的例子，刚写入 G 时，活动消息是摘要、E、F。统计仍包含 F 的用量与金额，但 F 生成时模型看过 A、B，不能用它代表压缩后的窗口占用。收到 H 的有效回复后才有新的测量值。摘要作为一条消息计入 Messages 总数，不计为用户或助手消息。工具调用数按助手的 toolCall 内容块计算。
+
+SDK 宿主在本轮新增消息成功写入后，使用同一时点的状态与存储查询。调用 `getSessionStats(app.agent().state(), &store)` 返回 `SessionStats`。无存储时可省略第二个参数，此时不返回文件路径或会话 ID。若活动消息以压缩摘要开始且缺少对应存储，SDK 无法确定保留区边界，会保守地返回未知占用。读取百分比前应同时检查 `contextUsage` 和其中的 `percent` 是否有值。
+
+## 7. 验证与后续约束
 
 - 改了切分或恢复时先查 [SDK 回归](../../tests/consumer/test_session.cpp) 和 [固定上游对照](../../tests/reference/run_session_differential.py)。对照检查切点、用量、记录、恢复消息和触发判断，不比较模型生成的措辞。
 - 改了重试或保存下标时，用[终端回归](../../tests/reference/test_repl.py)检查原始 JSONL 前缀、追加条数、最终请求中的用户问题和工具结果。用[跨版本读回](../../tests/reference/check_compact_exchange.py)检查 v0.1.1 能否继续新会话。
@@ -102,4 +128,4 @@ ctest --preset release -R '^(test_session|test_repl|test_print|test_install)$' -
 bash tests/reference/check_local.sh "$PI_ROOT"
 ```
 
-当前日志仍以完整文件读取，受 32 MiB 上限约束。压缩减少后续请求的旧消息，不回收磁盘空间，也无法保证单条大消息或摘要请求一定放得进模型窗口。每次追加独立完成，多条记录没有跨行事务。令牌与费用状态、长会话流式读取和内存趋势的进度以[开发计划](../dev-plan.md)为准。
+当前日志仍以完整文件读取，受 32 MiB 上限约束。压缩减少后续请求的旧消息，不回收磁盘空间，也无法保证单条大消息或摘要请求一定放得进模型窗口。每次追加独立完成，多条记录没有跨行事务。长会话流式读取和内存趋势的进度以[开发计划](../dev-plan.md)为准。

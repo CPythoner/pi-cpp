@@ -26,7 +26,7 @@
 - [Cancellation 并发与生命周期](architecture/cancellation.md)
 - [EventStream 事件流语义](architecture/event-stream.md)
 - [Provider Runtime 分层](architecture/provider-runtime.md)
-- [上下文的构建、恢复与压缩](architecture/context.md)涵盖模型请求、会话树、摘要、用量判断和单次溢出恢复。
+- [上下文的构建、恢复与压缩](architecture/context.md)涵盖模型请求、会话树、摘要、单次溢出恢复和 `/session` 用量与费用统计。
 
 后续 Agent runLoop、tool execution、Session、TUI/RPC 如果形成跨版本稳定约束，也应在这里沉淀，而不是只写进某个版本设计文档。
 
