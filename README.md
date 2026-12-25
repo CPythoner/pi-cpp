@@ -320,6 +320,29 @@ void runTurn(const std::filesystem::path& root, const std::filesystem::path& fil
 
 [SessionStore](include/pi/coding-agent/session.hpp) 使用 pi v3 JSONL。已有文件不覆盖，工作区不一致或日志已被其他写入者修改时拒绝写入。每次追加单独刷新，多条记录不构成事务。旧版私有日志须另存。用 `parseSession(text)` 可离线检查其他平台的日志，`skippedLines` 列出跳过的坏行。会话以明文保存，工具输出和用户输入可能包含敏感信息。详见 [S01 边界](docs/design/v0.1.0.md#s01-设计与验收边界)。
 
+### 逐条检查长会话
+
+只需统计或检查记录时可以用 `scanSessionFile`，无需构建完整会话树。下面按文件顺序统计所有分支的消息条数。
+
+```cpp
+#include <pi/coding-agent/session.hpp>
+#include <stdexcept>
+
+std::size_t countMessages(const std::filesystem::path& file) {
+    using namespace pi::coding_agent;
+    std::size_t count = 0;
+    const auto result = scanSessionFile(file, [&](const SessionEntry& entry) {
+        if (entry.kind == SessionEntryKind::Message) ++count;
+    });
+    if (!result.skippedLines.empty()) throw std::runtime_error("incomplete session");
+    return count;
+}
+```
+
+返回值包含会话头 `header`、有效条目总数 `entryCount` 和跳过的行号 `skippedLines`。回调在读锁内执行，只在回调期间借用当前条目。后续行仍可能校验失败，等扫描返回后再使用统计结果。需要选支或续聊时用 `SessionStore::open`。
+
+v0.1.2 允许最大 256 MiB 的会话，单行须小于 32 MiB（不计 LF，计入 CR）。v0.1.1 无法重新打开超过 32 MiB 的日志。`/compact` 只缩短模型上下文，日志仍会增长。见[长会话读取与内存实测](docs/design/v0.1.2.md#长会话验收)。
+
 ### 注册需要审批的工具
 
 在创建 CodingAgent 前，向已有的 AgentLoopConfig 注册所需工具。下面的函数要求宿主提供逐次审批实现。
