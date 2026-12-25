@@ -3,6 +3,8 @@
 #include "ai/openai_completions_decoder.hpp"
 #include "ai/openai_request.hpp"
 #include "ai/context_overflow.hpp"
+#include "ai/anthropic_messages.hpp"
+#include <pi/ai/anthropic_messages.hpp>
 
 #include <pi/ai/openai_compatible.hpp>
 
@@ -15,12 +17,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <thread>
+#include <future>
 #include <utility>
 
 namespace pi::ai::detail {
 
 namespace {
+
+enum class Protocol { OpenAI, Anthropic };
 
 struct HeaderEntry {
     std::string name;
@@ -47,13 +51,17 @@ void setHeader(
 }
 
 std::map<std::string, std::string> buildHeaders(
+    Protocol protocol,
     const Model& model,
     const StreamOptions& options) {
     std::map<std::string, HeaderEntry> merged;
     setHeader(merged, "Content-Type", std::string("application/json"));
     setHeader(merged, "Accept", std::string("text/event-stream"));
 
-    if (options.apiKey && !options.apiKey->empty()) {
+    if (protocol == Protocol::Anthropic) {
+        setHeader(merged, "anthropic-version", "2023-06-01");
+        setHeader(merged, "x-api-key", options.apiKey);
+    } else if (options.apiKey && !options.apiKey->empty()) {
         setHeader(merged, "Authorization", std::string("Bearer ") + *options.apiKey);
     }
 
@@ -72,19 +80,29 @@ std::map<std::string, std::string> buildHeaders(
     return result;
 }
 
-bool hasAuthenticationHeader(const std::map<std::string, std::string>& headers) {
+bool hasAuthenticationHeader(Protocol protocol, const std::map<std::string, std::string>& headers) {
     for (const auto& [name, value] : headers) {
         const auto key = lowerAscii(name);
-        if ((key == "authorization" || key == "cf-aig-authorization") && !value.empty()) {
+        if (value.empty()) continue;
+        if (protocol == Protocol::Anthropic ? key == "x-api-key"
+                                            : key == "authorization" || key == "cf-aig-authorization") {
             return true;
         }
     }
     return false;
 }
 
-std::string endpointUrl(std::string baseUrl) {
+std::string endpointUrl(Protocol protocol, std::string baseUrl) {
     while (!baseUrl.empty() && baseUrl.back() == '/') {
         baseUrl.pop_back();
+    }
+    if (protocol == Protocol::Anthropic) {
+        const auto endsWith = [&](std::string_view suffix) {
+            return baseUrl.size() >= suffix.size() &&
+                   baseUrl.compare(baseUrl.size() - suffix.size(), suffix.size(), suffix) == 0;
+        };
+        if (endsWith("/v1/messages")) return baseUrl;
+        return baseUrl + (endsWith("/v1") ? "/messages" : "/v1/messages");
     }
     constexpr std::string_view suffix = "/chat/completions";
     if (baseUrl.size() >= suffix.size() &&
@@ -110,8 +128,9 @@ std::string httpFailureMessage(const HttpResponse& response) {
     return message;
 }
 
+template <class Decoder>
 void failFromResponse(
-    const std::shared_ptr<OpenAIChatCompletionsDecoder>& decoder,
+    const std::shared_ptr<Decoder>& decoder,
     const HttpResponse& response,
     bool includeDetails) {
     const bool successfulResponse = response.status >= 200 && response.status < 300;
@@ -161,27 +180,33 @@ OpenAIProviderCore::OpenAIProviderCore(
     : transport_(std::move(transport)),
       retryHooks_(std::move(retryHooks)) {}
 
-AssistantMessageEventStream OpenAIProviderCore::stream(
-    const Model& model,
-    const Context& context,
-    const StreamOptions& options) const {
-    auto decoder = std::make_shared<OpenAIChatCompletionsDecoder>(
+struct HttpWorker {
+    template <typename Work>
+    static void launch(AssistantMessageEventStream& output, Work work) {
+        output.worker_ = std::async(std::launch::async, std::move(work)).share();
+    }
+};
+
+template <class Decoder>
+AssistantMessageEventStream streamHttp(
+    Protocol protocol, const std::shared_ptr<HttpTransport>& transport, const RetryHooks& retryHooks,
+    const Model& model, const Context& context, const StreamOptions& options) {
+    auto decoder = std::make_shared<Decoder>(
         model, nowMilliseconds(), options.includeProviderErrorDetails);
     auto output = decoder->stream();
 
-    if (!transport_) {
+    if (!transport) {
         decoder->fail("HTTP transport is not configured");
         return output;
     }
 
-    const auto transport = transport_;
-    const auto retryHooks = retryHooks_;
     const auto modelCopy = model;
     const auto contextCopy = context;
     const auto optionsCopy = options;
 
     try {
-        std::thread([
+        HttpWorker::launch(output, [
+            protocol,
             decoder,
             transport,
             retryHooks,
@@ -189,25 +214,24 @@ AssistantMessageEventStream OpenAIProviderCore::stream(
             contextCopy,
             optionsCopy]() mutable {
             try {
-                auto headers = buildHeaders(modelCopy, optionsCopy);
-                if (!hasAuthenticationHeader(headers)) {
+                auto headers = buildHeaders(protocol, modelCopy, optionsCopy);
+                if (!hasAuthenticationHeader(protocol, headers)) {
                     decoder->fail("No API key for provider: " + modelCopy.provider);
                     return;
                 }
                 if (modelCopy.baseUrl.empty()) {
-                    decoder->fail("OpenAI-compatible model baseUrl is empty");
+                    decoder->fail(protocol == Protocol::Anthropic ? "Anthropic model baseUrl is empty"
+                                                                  : "OpenAI-compatible model baseUrl is empty");
                     return;
                 }
 
                 HttpRequest request;
-                request.url = endpointUrl(modelCopy.baseUrl);
+                request.url = endpointUrl(protocol, modelCopy.baseUrl);
                 request.headers = std::move(headers);
-                request.body = buildOpenAiChatCompletionsRequest(
-                                   modelCopy,
-                                   contextCopy,
-                                   optionsCopy)
-                                   .dump();
-                request.followRedirects = optionsCopy.followRedirects;
+                const auto build = protocol == Protocol::Anthropic
+                    ? buildAnthropicRequest : buildOpenAiChatCompletionsRequest;
+                request.body = build(modelCopy, contextCopy, optionsCopy).dump();
+                request.followRedirects = protocol == Protocol::OpenAI && optionsCopy.followRedirects;
                 request.captureOtherErrors = optionsCopy.includeProviderErrorDetails;
                 request.timeout = optionsCopy.timeout;
                 request.cancellation = optionsCopy.cancellation;
@@ -221,6 +245,10 @@ AssistantMessageEventStream OpenAIProviderCore::stream(
                 std::size_t retriesPerformed = 0;
 
                 for (;;) {
+                    if (request.cancellation && request.cancellation->requested()) {
+                        decoder->fail("Request was aborted", StopReason::Aborted);
+                        return;
+                    }
                     const auto response = transport->postStream(
                         request,
                         [decoder](std::string_view chunk) {
@@ -263,9 +291,9 @@ AssistantMessageEventStream OpenAIProviderCore::stream(
             } catch (const std::exception& error) {
                 decoder->fail(optionsCopy.includeProviderErrorDetails ? error.what() : "Provider request failed");
             } catch (...) {
-                decoder->fail("Unknown OpenAI-compatible provider failure");
+                decoder->fail("Unknown provider failure");
             }
-        }).detach();
+        });
     } catch (const std::exception& error) {
         decoder->fail(error.what());
     }
@@ -273,9 +301,22 @@ AssistantMessageEventStream OpenAIProviderCore::stream(
     return output;
 }
 
+AssistantMessageEventStream OpenAIProviderCore::stream(
+    const Model& model, const Context& context, const StreamOptions& options) const {
+    return streamHttp<OpenAIChatCompletionsDecoder>(
+        Protocol::OpenAI, transport_, retryHooks_, model, context, options);
+}
+
 } // namespace pi::ai::detail
 
 namespace pi::ai {
+
+AssistantMessageEventStream AnthropicMessagesProvider::stream(
+    const Model& model, const Context& context, const StreamOptions& options) {
+    return detail::streamHttp<detail::AnthropicDecoder>(
+        detail::Protocol::Anthropic, detail::makeCprHttpTransport(), detail::defaultRetryHooks(),
+        model, context, options);
+}
 
 struct OpenAICompatibleProvider::Impl {
     detail::OpenAIProviderCore core{detail::makeCprHttpTransport()};

@@ -31,6 +31,7 @@ picpp_add_private_test(test_streaming_json "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_
 picpp_add_private_test(test_openai_request "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_openai_request.cpp" pi::ai)
 picpp_add_private_test(test_openai_completions_decoder "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_openai_completions_decoder.cpp" pi::ai)
 picpp_add_private_test(test_openai_tool_streaming "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_openai_tool_streaming.cpp" pi::ai)
+picpp_add_private_test(test_anthropic "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_anthropic.cpp" pi::ai)
 picpp_add_private_test(test_openai_provider "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_openai_provider.cpp" pi::ai)
 picpp_add_private_test(test_retry "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_retry.cpp" pi::ai)
 picpp_add_private_test(test_thread_guard "${CMAKE_CURRENT_SOURCE_DIR}/util/test_thread_guard.cpp" pi::ai)
@@ -120,10 +121,16 @@ picpp_add_sdk_consumer_test(test_model_config
 
 # The real HTTP round trip needs only a local Python interpreter and loopback.
 if(PROJECT_IS_TOP_LEVEL)
+    add_executable(anthropic_consumer reference/anthropic/main.cpp)
+    target_link_libraries(anthropic_consumer PRIVATE pi::ai)
     add_executable(config_consumer reference/config/main.cpp)
     target_link_libraries(config_consumer PRIVATE pi::coding-agent)
     find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME test_anthropic_http COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_anthropic_http.py"
+            --cpp-runner $<TARGET_FILE:anthropic_consumer> --cli $<TARGET_FILE:picpp>)
+        set_tests_properties(test_anthropic_http PROPERTIES TIMEOUT 60)
         add_test(NAME test_config_http COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_config_http.py"
             --cpp-runner $<TARGET_FILE:config_consumer>)

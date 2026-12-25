@@ -71,8 +71,8 @@ struct StreamOptions {
     // intentionally ignores this option because pi v0.80.0's OpenAI path does
     // not cap server-requested Retry-After delays through StreamOptions.
     std::optional<std::chrono::milliseconds> maxRetryDelay;
-    // OpenAI-compatible requests can opt out of forwarding to another URL
-    // and exposing upstream error details in events and message history.
+    // Only OpenAI-compatible requests can follow redirects. Both providers
+    // can suppress upstream error details in events and message history.
     bool followRedirects = true;
     bool includeProviderErrorDetails = true;
 };

@@ -5,6 +5,7 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -109,6 +110,8 @@ private:
     std::shared_ptr<State> state_;
 };
 
+namespace detail { struct HttpWorker; }
+
 class AssistantMessageEventStream
     : public EventStream<AssistantMessageEvent, AssistantMessage> {
 public:
@@ -127,6 +130,12 @@ public:
                   }
                   throw std::logic_error("unexpected assistant event for final result");
               }) {}
+
+private:
+    // Only consumer handles own the worker. The producer's queue handle must
+    // never wait on itself when the HTTP lambda releases its decoder.
+    friend struct detail::HttpWorker;
+    std::shared_future<void> worker_;
 };
 
 inline AssistantMessageEventStream createAssistantMessageEventStream() {

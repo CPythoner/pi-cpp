@@ -29,3 +29,7 @@ for tool in read mutation bash prompt config session; do
         --pi-root "$pi_root" --cpp-runner "build/sdk-consumers/${tool}_consumer"
 done
 python3 tests/reference/run_print_differential.py --pi-root "$pi_root" --cpp-runner build/release/picpp
+
+cmake --build --preset release --parallel "$jobs" --target anthropic_consumer
+python3 tests/reference/test_anthropic_http.py --pi-root "$pi_root" \
+    --cpp-runner build/release/tests/anthropic_consumer --cli build/release/picpp

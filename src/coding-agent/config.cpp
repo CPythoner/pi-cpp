@@ -1,4 +1,5 @@
 #include <pi/coding-agent/config.hpp>
+#include <pi/ai/anthropic_messages.hpp>
 #include <pi/ai/openai_compatible.hpp>
 
 #include "workspace.hpp"
@@ -160,7 +161,8 @@ Catalog parseCatalog(const Json& doc) {
             model.baseUrl = text(def, "baseUrl", url);
             validateEndpoint(model.baseUrl);
             model.api = text(def, "api", api);
-            if (model.api != "openai-completions") throw Invalid("Unsupported model API");
+            if (model.api != "openai-completions" && model.api != "anthropic-messages")
+                throw Invalid("Unsupported model API");
             model.contextWindow = limit(def, "contextWindow", 128000);
             model.maxTokens = limit(def, "maxTokens", 16384);
             if (def.contains("cost")) {
@@ -237,8 +239,13 @@ agent::AgentLoopConfig loadModelConfig(const std::filesystem::path& directory,
         if (name != provider) throw Invalid("Unexpected API key provider");
         return readKey(variable);
     };
+    std::shared_ptr<ai::Provider> client;
+    if (selected.model.api == "anthropic-messages")
+        client = std::make_shared<ai::AnthropicMessagesProvider>();
+    else
+        client = std::make_shared<ai::OpenAICompatibleProvider>();
     config.streamFn =
-        [bound = selected.model, client = std::make_shared<ai::OpenAICompatibleProvider>()](
+        [bound = selected.model, client = std::move(client)](
             const ai::Model& model, const ai::Context& context, const ai::StreamOptions& options) {
             if (model.id != bound.id || model.provider != bound.provider || model.api != bound.api ||
                 model.baseUrl != bound.baseUrl)

@@ -13,7 +13,7 @@ namespace pi::ai::detail {
 std::string repairJson(std::string_view json);
 
 // Parse complete or incomplete streaming JSON. The function is intentionally
-// private to the OpenAI-compatible implementation and always returns an object
+// private to the provider implementations and always returns an object
 // on unrecoverable input, matching pi's parseStreamingJson fallback contract.
 nlohmann::json parseStreamingJson(std::string_view partialJson);
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(picpp VERSION 0.1.2 LANGUAGES CXX)
+project(picpp VERSION 0.1.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,7 +30,9 @@ add_library(pi_ai STATIC
     src/ai/streaming_json.cpp
     src/ai/openai_request.cpp
     src/ai/openai_completions_decoder.cpp
-    src/ai/openai_provider.cpp
+    src/ai/http_provider.cpp
+    src/ai/anthropic_request.cpp
+    src/ai/anthropic_decoder.cpp
     src/ai/http.cpp
     src/ai/retry.cpp
     src/util/string.cpp
