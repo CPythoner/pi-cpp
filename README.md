@@ -58,17 +58,19 @@ pi::coding_agent
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 | v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
 | v0.1.2 | Session tree + compaction | [会话树、分叉、压缩、用量与长日志](docs/design/v0.1.2.md) · [验收记录](docs/closeout/v0.1.2.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) |
-| v0.1.3 | Anthropic + model catalog | [开发中，已接入 Anthropic Messages、模型目录、跨协议切换和兼容选项](docs/design/v0.1.3.md) |
+| v0.1.3 | Anthropic + model catalog | [Anthropic Messages、模型目录、跨协议切换和兼容选项](docs/design/v0.1.3.md) · [验收记录](docs/closeout/v0.1.3.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.3) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
-## 下载 v0.1.2
+## 下载 v0.1.3
 
-从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
+从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.3) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
 
 - macOS arm64 包最低系统版本为 26.6，只有链接器临时签名，未经 Developer ID 签名和公证。
 - Windows x64 包使用 MSVC 19.42 Release，需对应的 Visual C++ 运行库，执行 Bash 工具还需 Git for Windows。
 - Ubuntu 24.04 x86_64 包使用 GCC 13.3 和系统 OpenSSL 3。构建 SDK 应用需安装 `libssl-dev`。
+
+从 v0.1.2 升级时，使用静态 SDK 的宿主请重新编译。旧 OpenAI 兼容接口若只接受 `max_tokens` 或要求工具结果带名称，请查看[兼容设置](#配置模型兼容选项v013)。两版可交替续写 v3 会话，但使用新模型字段时请分开配置目录。见[升级和回退验证](docs/closeout/v0.1.3.md#升级与回退)。
 
 ## 构建
 
@@ -87,7 +89,7 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-当前开发分支的版本输出
+本版的版本输出
 
 ```text
 picpp v0.1.3
@@ -171,9 +173,9 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 }
 ```
 
-将返回值传给下方的 `runTask`。显式选择优先于默认项。两者都缺失时，目录中必须只有一个模型。密钥字段仅接受 `$NAME` 或 `${NAME}`，每次请求从当前进程环境读取。请勿将密钥写进配置、请求地址或提示词。v0.1.2 支持 `openai-completions`，v0.1.3 开发分支增加 `anthropic-messages`。请求地址要求 HTTPS，本机回环地址可用 HTTP。模型级地址可覆盖提供方地址，使用同一个提供方凭据，请检查两者。请求不跟随重定向。详细限制见 [P02 配置契约](docs/design/v0.1.0.md#p02-实现契约)。
+将返回值传给下方的 `runTask`。显式选择优先于默认项。两者都缺失时，目录中必须只有一个模型。密钥字段仅接受 `$NAME` 或 `${NAME}`，每次请求从当前进程环境读取。请勿将密钥写进配置、请求地址或提示词。v0.1.2 支持 `openai-completions`，v0.1.3增加 `anthropic-messages`。请求地址要求 HTTPS，本机回环地址可用 HTTP。模型级地址可覆盖提供方地址，使用同一个提供方凭据，请检查两者。请求不跟随重定向。详细限制见 [P02 配置契约](docs/design/v0.1.0.md#p02-实现契约)。
 
-### 使用 Anthropic Messages（v0.1.3 开发分支）
+### 使用 Anthropic Messages（v0.1.3）
 
 在可信目录的 `models.json` 中声明提供方。以下示例的模型 ID 和窗口参数是占位值。请按实际可用模型填写，并通过环境变量提供 API key。
 
@@ -196,9 +198,9 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 ./build/release/picpp -p --model anthropic/YOUR_MODEL_ID "介绍这个项目"
 ```
 
-提供方名字可以自定，`api` 决定请求协议。C++ 宿主可直接使用 [`pi::ai::AnthropicMessagesProvider`](include/pi/ai/anthropic_messages.hpp)，在 `StreamOptions::apiKey` 中传入密钥，并设置正数 `maxTokens`。若服务返回思考块，SDK 会组装签名并在同模型续聊时回传。当前实现不主动请求扩展思考。会话文件可能包含思考内容、签名和工具输出。详见 [M01 的兼容边界](docs/design/v0.1.3.md#兼容边界)。
+提供方名字可以自定，`api` 决定请求协议。C++ 宿主可直接使用 [`pi::ai::AnthropicMessagesProvider`](include/pi/ai/anthropic_messages.hpp)，在 `StreamOptions::apiKey` 中传入密钥，并设置正数 `maxTokens`。若服务返回思考块，SDK 会组装签名并在同模型续聊时回传。默认关闭扩展思考，宿主可通过 `StreamOptions::inference` 显式开启。会话文件可能包含思考内容、签名和工具输出。详见 [M01 的兼容边界](docs/design/v0.1.3.md#兼容边界)。
 
-### 查询和启用内置模型（v0.1.3 开发分支）
+### 查询和启用内置模型（v0.1.3）
 
 链接 `pi::coding-agent` 并包含 [model_catalog.hpp](include/pi/coding-agent/model_catalog.hpp)。`builtinModels()` 按 pi v0.80.0 的顺序返回 35 家提供方的 999 条静态记录。`findBuiltinModel()` 按提供方和完整 ID 查询，找不到时返回空指针。查询无需密钥，也不会发出网络请求。
 
@@ -238,7 +240,7 @@ int main() {
 - `models` 中同名自定义项整条替换内置项。只配置 `models` 的项目保持原先的选择规则。与 v0.1.2 并用时请分开配置目录，旧版无法解析 `modelOverrides`。
 - 目录保留全部协议，运行时仅接受 `openai-completions` 和 `anthropic-messages`。例如快照中 `openai/gpt-4` 使用 `openai-responses`，无法直接启用。协议匹配也不保证提供方的认证方式和兼容选项已适配。见[目录验收](docs/design/v0.1.3.md#目录验收)。
 
-### 配置模型兼容选项（v0.1.3 开发分支）
+### 配置模型兼容选项（v0.1.3）
 
 OpenAI 兼容接口对输出上限、工具结果和推理参数的要求各有不同。若服务只接受 `max_tokens`，要求工具结果带名称，且不接受 `store` 或工具的 `strict` 字段，可在可信目录的 `models.json` 中这样配置。
 
@@ -310,7 +312,7 @@ Anthropic 的扩展思考另需设置 `inference.thinkingEnabled = true`。缓�
 
 恢复不会重放旧工具。默认按本次启动参数和可信配置选择模型，指定 `--model` 可覆盖默认模型。会话文件为明文，请使用私有目录。
 
-### 切换和恢复模型（v0.1.3 开发分支）
+### 切换和恢复模型（v0.1.3）
 
 交互时输入 `/model` 查看当前模型，输入 `/model 提供方/模型ID` 切换。切换不会发送请求，下一次提问或摘要会把活动历史交给新模型。跨模型时，可见思考会转为普通文本，隐藏块、思考签名和工具签名会从请求中移除。切换前请确认新提供方可以接收这段对话和工具输出。
 
@@ -489,7 +491,7 @@ std::size_t countMessages(const std::filesystem::path& file) {
 
 返回值包含会话头 `header`、有效条目总数 `entryCount` 和跳过的行号 `skippedLines`。回调在读锁内执行，只在回调期间借用当前条目。后续行仍可能校验失败，等扫描返回后再使用统计结果。需要选支或续聊时用 `SessionStore::open`。
 
-v0.1.2 允许最大 256 MiB 的会话，单行须小于 32 MiB（不计 LF，计入 CR）。v0.1.1 无法重新打开超过 32 MiB 的日志。`/compact` 只缩短模型上下文，日志仍会增长。见[长会话读取与内存实测](docs/design/v0.1.2.md#长会话验收)。
+自 v0.1.2 起允许最大 256 MiB 的会话，单行须小于 32 MiB（不计 LF，计入 CR）。v0.1.1 无法重新打开超过 32 MiB 的日志。`/compact` 只缩短模型上下文，日志仍会增长。见[长会话读取与内存实测](docs/design/v0.1.2.md#长会话验收)。
 
 ### 注册需要审批的工具
 
