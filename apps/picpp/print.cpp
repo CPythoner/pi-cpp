@@ -266,10 +266,10 @@ int runSession(const Options& options) {
             std::optional<BranchSummary> summary;
             std::optional<CompactionEntry> compacted;
             if (line.kind == Kind::Compact) {
-                CompactionOptions options;
-                options.customInstructions = line.text;
+                CompactionOptions compactOptions;
+                compactOptions.customInstructions = line.text;
                 if (!runSummary([&](auto token) {
-                        compacted = generateCompaction(store->document(), cfg, options, token);
+                        compacted = generateCompaction(store->document(), cfg, compactOptions, token);
                     })) return;
                 store->appendCompaction(*compacted);
                 history.initialMessages = store->document().context().messages;
