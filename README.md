@@ -58,7 +58,7 @@ pi::coding_agent
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
 | v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
 | v0.1.2 | Session tree + compaction | [会话树、分叉、压缩、用量与长日志](docs/design/v0.1.2.md) · [验收记录](docs/closeout/v0.1.2.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) |
-| v0.1.3 | Anthropic + model catalog | [开发中，已接入 Anthropic Messages](docs/design/v0.1.3.md) |
+| v0.1.3 | Anthropic + model catalog | [开发中，已接入 Anthropic Messages 与模型目录](docs/design/v0.1.3.md) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
@@ -196,7 +196,47 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 ./build/release/picpp -p --model anthropic/YOUR_MODEL_ID "介绍这个项目"
 ```
 
-提供方名字可以自定，`api` 决定请求协议。C++ 宿主可直接使用 [`pi::ai::AnthropicMessagesProvider`](include/pi/ai/anthropic_messages.hpp)，在 `StreamOptions::apiKey` 中传入密钥，并设置正数 `maxTokens`。若服务返回思考块，SDK 会组装签名并在同模型续聊时回传。当前实现不主动请求扩展思考，也不提供内置模型清单。会话文件可能包含思考内容、签名和工具输出。详见 [M01 的兼容边界](docs/design/v0.1.3.md#兼容边界)。
+提供方名字可以自定，`api` 决定请求协议。C++ 宿主可直接使用 [`pi::ai::AnthropicMessagesProvider`](include/pi/ai/anthropic_messages.hpp)，在 `StreamOptions::apiKey` 中传入密钥，并设置正数 `maxTokens`。若服务返回思考块，SDK 会组装签名并在同模型续聊时回传。当前实现不主动请求扩展思考。会话文件可能包含思考内容、签名和工具输出。详见 [M01 的兼容边界](docs/design/v0.1.3.md#兼容边界)。
+
+### 查询和启用内置模型（v0.1.3 开发分支）
+
+链接 `pi::coding-agent` 并包含 [model_catalog.hpp](include/pi/coding-agent/model_catalog.hpp)。`builtinModels()` 按 pi v0.80.0 的顺序返回 35 家提供方的 999 条静态记录。`findBuiltinModel()` 按提供方和完整 ID 查询，找不到时返回空指针。查询无需密钥，也不会发出网络请求。
+
+```cpp
+#include <pi/coding-agent/model_catalog.hpp>
+
+#include <iostream>
+
+int main() {
+    const auto* entry = pi::coding_agent::findBuiltinModel("openrouter", "ai21/jamba-large-1.7");
+    if (!entry) return 1;
+    std::cout << entry->model.api << " " << entry->model.contextWindow << '\n';
+}
+```
+
+在可信配置目录的 `models.json` 中，通过 `modelOverrides` 指定允许调用的内置模型。以下配置继承第一项的全部元数据，只改第二项的输出上限。快照中的模型可能已下线，使用前请核对服务端的可用型号和价格。
+
+```json
+{
+  "providers": {
+    "anthropic": {
+      "apiKey": "$ANTHROPIC_API_KEY",
+      "modelOverrides": {
+        "claude-3-5-haiku-20241022": {},
+        "claude-3-5-haiku-latest": {"maxTokens": 2048}
+      }
+    }
+  }
+}
+```
+
+```sh
+./build/release/picpp -p --model anthropic/claude-3-5-haiku-latest "介绍这个项目"
+```
+
+- 可覆盖 `name`、`reasoning`、`input`、`contextWindow`、`maxTokens` 和部分 `cost` 字段。价格单位为每百万 token 美元。提供方的 `baseUrl` 会改变向该提供方发送密钥的目的地址。Cloudflare 目录地址含账户占位符，启用前需要填写完整的 `baseUrl`。
+- `models` 中同名自定义项整条替换内置项。只配置 `models` 的项目保持原先的选择规则。与 v0.1.2 并用时请分开配置目录，旧版无法解析 `modelOverrides`。
+- 目录保留全部协议，运行时仅接受 `openai-completions` 和 `anthropic-messages`。例如快照中 `openai/gpt-4` 使用 `openai-responses`，无法直接启用。协议匹配也不保证提供方的认证方式和兼容选项已适配。见[目录验收](docs/design/v0.1.3.md#目录验收)。
 
 ### 使用行式对话
 
