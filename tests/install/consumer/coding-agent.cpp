@@ -27,14 +27,17 @@ int main(int argc, char** argv) {
                  createBashTool(".", [](const BashRequest& r, const ai::CancellationToken&) {
                      return r.call.args.at("command") == R"cmd(test "$(cat proof.txt)" = after && printf verified)cmd";
                  }, bash)};
-    auto session = SessionStore::create("../sdk.jsonl", ".", "consumer");
+    auto session = SessionStore::inMemory(".", "consumer");
     session.appendModelChange(cfg.model);
     CodingAgent app(".", cfg, {}, SystemPromptOptions{});
     app.agent().prompt("work").get();
     auto state = app.agent().state();
     if (state.errorMessage) return 1;
     for (const auto& message : state.messages) session.appendMessage(message);
-    auto history = SessionStore::open("../sdk.jsonl", ".").document().context();
+    session.saveAs("../sdk.jsonl", "consumer");
+    auto found = SessionStore::find("..", ".", "consumer");
+    if (!found || found->document().branch().size() != state.messages.size() + 1) return 1;
+    auto history = found->document().context();
     const auto& reply = std::get<ai::AssistantMessage>(history.messages.back());
     std::cout << std::get<ai::TextContent>(reply.content.at(0)).text << '\n';
 }

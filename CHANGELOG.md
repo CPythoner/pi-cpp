@@ -2,6 +2,14 @@
 
 本仓库所有显著变更记录。每个版本与 `docs/design/vX.Y.Z.md`、CHANGELOG 和 git tag 一一对应。
 
+## [Unreleased]
+
+## [v0.1.1] - 2026-12-25
+
+- v0.1.1 的 TERM-01 增加行式交互、流式文本、工具执行状态、当前轮取消和 `/help`、`/model` 查询、`/exit`。双终端默认进入对话，管道和重定向自动使用 print。重定向时只有显式 `--approve-stdin` 可从标准输入取得审批。
+- 新增 `/model ID`、`/clear`、`/new` 和 `/save [FILE]`。支持 `--continue`、`--resume ID`、`--session-dir DIR` 和工作区隔离。恢复不重放工具。`--resume` 需要完整 ID。`/clear` 与 `/new` 都会丢弃未保存的内存历史，已有会话文件保留。见[分发包与跨版本验证](docs/closeout/v0.1.1.md)。
+- C++17 SDK 增加 `SessionDocument::branch`、`SessionStore::inMemory`、`saveAs`、`file` 和 `find`。另存使用新文件，保留原始记录和扩展字段。
+
 ## [v0.1.0] - 2026-12-25
 
 - 新增 `SystemPromptOptions` 与 `buildSystemPrompt`，可按工具顺序生成指引、追加项目上下文和本地日期与目录。CodingAgent 的新重载显式启用此行为。原构造方式不变。

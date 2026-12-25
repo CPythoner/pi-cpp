@@ -49,6 +49,11 @@ class Handler(BaseHTTPRequestHandler):
             server.started.set()
             server.release.wait(15)
             return
+        if isinstance(delta, tuple):
+            first, delta = delta
+            part = {"choices": [{"index": 0, "delta": {"content": first}, "finish_reason": None}]}
+            self.wfile.write(("data: " + json.dumps(part) + "\n\n").encode())
+            server.release.wait(12)
         if isinstance(delta, str):
             delta = {"content": delta}
         reason = "tool_calls" if "tool_calls" in delta else "stop"

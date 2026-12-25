@@ -1,4 +1,5 @@
 #include "cli.hpp"
+#include "repl.hpp"
 
 #include <pi/coding-agent/session.hpp>
 #include <pi/coding-agent/system_prompt.hpp>
@@ -6,6 +7,7 @@
 
 #include <chrono>
 #include <future>
+#include <memory>
 #include <random>
 #include <stdexcept>
 
@@ -22,7 +24,7 @@ std::string sessionId() {
 }
 
 void addTools(const Options& options, const fs::path& root, agent::AgentLoopConfig& cfg) {
-    const bool interactive = terminalInput() || options.approvalInput;
+    const bool interactive = (terminalInput() && terminalOutput()) || options.approvalInput;
     cfg.toolExecution = agent::ToolExecutionMode::Sequential;
     auto file = [interactive, root](const FileChange& change, const ai::CancellationToken& token) {
         if (!interactive || interrupted() || token.requested()) return false;
@@ -73,78 +75,203 @@ void answer(const ai::AssistantMessage& message) {
     for (const auto& block : message.content)
         if (auto* text = std::get_if<ai::TextContent>(&block)) writeLine(text->text);
 }
-} // namespace
 
-int runPrint(const Options& options) {
-    for (const auto& input : options.prompts) {
-        try {
-            (void)Json(input).dump();
-        } catch (const Json::exception&) {
-            throw std::runtime_error("prompt must be UTF-8");
-        }
+bool validInput(const std::string& input) {
+    if (input.find('\0') != std::string::npos) return false;
+    try {
+        (void)Json(input).dump();
+        return true;
+    } catch (const Json::exception&) {
+        return false;
     }
-    const auto root = fs::current_path();
-    std::optional<ModelSelection> selection;
-    if (!options.model.empty()) selection = ModelSelection{options.provider, options.model};
+}
+
+fs::path sessionDirectory(const Options& options, bool create) {
+    const auto dir = options.sessionDir.empty() ? options.config / "sessions" : options.sessionDir;
+    if (create && fs::create_directory(dir)) {
+#ifndef _WIN32
+        fs::permissions(dir, fs::perms::owner_all);
+#endif
+    }
+    if (!fs::is_directory(fs::symlink_status(dir)))
+        throw std::runtime_error("expected a session directory");
+    return dir;
+}
+
+std::optional<SessionStore> startSession(const Options& options, const fs::path& root) {
+    if (!options.session.empty()) {
+        if (fs::exists(options.session)) return SessionStore::open(options.session, root);
+        return SessionStore::create(options.session, root, sessionId());
+    }
+    if (!options.resume.empty() || options.continueRecent) {
+        const auto dir = sessionDirectory(options, options.continueRecent);
+        std::optional<std::string> id;
+        if (!options.resume.empty()) id = options.resume;
+        auto store = SessionStore::find(dir, root, id);
+        if (store) return store;
+        if (id) throw std::runtime_error("session id not found in this workspace");
+        const auto fresh = sessionId();
+        return SessionStore::create(dir / (fresh + ".jsonl"), root, fresh);
+    }
+    if (options.repl && !options.noSession) return SessionStore::inMemory(root, sessionId());
+    return std::nullopt;
+}
+
+void saveSession(SessionStore& store, const Options& options, const std::string& target) {
+    if (target.empty() && !store.file().empty()) {
+        writeLine("Already saving session " + store.document().header.wire.at("id").get<std::string>());
+        return;
+    }
+    const auto id = store.file().empty() ? store.document().header.wire.at("id").get<std::string>()
+                                         : sessionId();
+    const auto file = target.empty() ? sessionDirectory(options, true) / (id + ".jsonl")
+                                     : fs::u8path(target);
+    store = store.saveAs(file, id);
+    writeLine("Saved session " + id + " to " + terminalText(store.file().u8string()));
+}
+
+agent::AgentLoopConfig configure(const Options& options, const fs::path& root,
+                                 const std::optional<ModelSelection>& selection) {
     auto cfg = loadModelConfig(options.config, selection);
     addTools(options, root, cfg);
     SystemPromptOptions prompt;
     prompt.loadProjectInstructions = options.projectInstructions;
     cfg.systemPrompt = buildSystemPrompt(root, cfg, prompt);
     cfg.convertToLlm = sessionToLlm;
+    return cfg;
+}
+} // namespace
 
-    std::optional<SessionStore> store;
+int runSession(const Options& options) {
+    for (const auto& input : options.prompts) {
+        if (!validInput(input)) throw std::runtime_error("prompt must be UTF-8");
+    }
+    const auto root = fs::current_path();
+    std::optional<ModelSelection> selection;
+    if (!options.model.empty()) selection = ModelSelection{options.provider, options.model};
+    auto cfg = configure(options, root, selection);
+    auto store = startSession(options, root);
     agent::AgentOptions initial;
-    if (!options.session.empty()) {
-        if (fs::exists(options.session))
-            store = SessionStore::open(options.session, root);
-        else
-            store = SessionStore::create(options.session, root, sessionId());
+    if (store) {
         initial.initialMessages = store->document().context().messages;
         store->appendModelChange(cfg.model);
     }
     auto saved = initial.initialMessages.size();
-    agent::Agent runtime(std::move(cfg), std::move(initial));
+    auto model = cfg.model;
+    Repl repl(options.repl && terminalColor());
     bool outputFailed = false;
+    auto makeAgent = [&](agent::AgentLoopConfig config, agent::AgentOptions history) {
+        auto agent = std::make_unique<pi::agent::Agent>(std::move(config), std::move(history));
+        if (options.json || options.repl) {
+            agent->subscribe([&, self = agent.get()](const pi::agent::AgentEvent& event) {
+                if (outputFailed) return;
+                try {
+                    if (options.repl)
+                        repl.render(event);
+                    else
+                        emitLine(sessionEvent(event));
+                } catch (const std::exception&) {
+                    outputFailed = true;
+                    self->abort();
+                }
+            });
+        }
+        return agent;
+    };
+    auto runtime = makeAgent(std::move(cfg), std::move(initial));
     if (options.json) {
         if (store)
             emitLine(store->document().header.wire);
         else
             emitLine(makeSessionHeader(root, sessionId()).wire);
-        runtime.subscribe([&](const agent::AgentEvent& event) {
-            if (outputFailed) return;
-            try {
-                emitLine(sessionEvent(event));
-            } catch (const std::exception&) {
-                outputFailed = true;
-                runtime.abort();
-            }
-        });
     }
 
-    for (std::size_t i = 0; i < options.prompts.size(); ++i) {
+    auto command = [&](const ReplInput& line) {
+        using Kind = ReplInput::Kind;
+        if (line.kind == Kind::Save) {
+            if (!store) throw std::runtime_error("saving disabled by --no-session");
+            saveSession(*store, options, line.text);
+        } else if (line.kind == Kind::New) {
+            if (store) {
+                auto fresh = SessionStore::inMemory(root, sessionId());
+                fresh.appendModelChange(model);
+                store = std::move(fresh);
+            }
+            runtime->reset();
+            saved = 0;
+            writeLine("New session started in memory.");
+        } else if (line.kind == Kind::Model) {
+            if (!line.text.empty()) {
+                // The provider stream and credential callback are bound to the chosen model.
+                auto next = configure(options, root, ModelSelection{"", line.text});
+                (void)next.getApiKey(next.model.provider);
+                auto chosen = next.model;
+                agent::AgentOptions history;
+                history.initialMessages = runtime->state().messages;
+                auto replacement = makeAgent(std::move(next), std::move(history));
+                if (store) store->appendModelChange(chosen);
+                runtime = std::move(replacement);
+                model = std::move(chosen);
+            }
+            writeLine("Model: " + terminalText(model.provider + "/" + model.id));
+        }
+    };
+
+    std::size_t i = 0;
+    while (i < options.prompts.size() || options.repl) {
         if (interrupted()) return interrupted();
-        auto done = runtime.prompt(options.prompts[i]);
+        std::string input;
+        if (i < options.prompts.size()) {
+            input = options.prompts[i++];
+        } else {
+            auto line = repl.next();
+            if (!line) return interrupted();
+            if (!validInput(line->text)) {
+                writeLine("Expected UTF-8 text.");
+                continue;
+            }
+            if (line->kind != ReplInput::Kind::Prompt) {
+                try {
+                    command(*line);
+                } catch (const std::exception& e) {
+                    writeLine("Error: " + terminalText(e.what()));
+                }
+                continue;
+            }
+            input = std::move(line->text);
+        }
+        auto done = runtime->prompt(std::move(input));
         while (done.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready) {
             if (interrupted()) {
-                runtime.abort();
+                runtime->abort();
                 break;
             }
         }
         done.get();
-        const auto state = runtime.state();
+        const auto state = runtime->state();
         if (store) {
             for (; saved < state.messages.size(); ++saved)
                 store->appendMessage(state.messages[saved]);
         }
+        if (outputFailed) throw std::runtime_error("cannot write events");
+        if (options.repl) {
+            repl.finish();
+            if (consumeCancel()) {
+                writeLine("Cancelled");
+                continue;
+            }
+        }
         if (interrupted()) return interrupted();
-        if (outputFailed) throw std::runtime_error("cannot write JSON events");
         if (state.messages.empty()) throw std::runtime_error("missing model response");
         const auto* last = std::get_if<ai::AssistantMessage>(&state.messages.back());
         if (!last) throw std::runtime_error("expected final assistant response");
-        if (last->stopReason == ai::StopReason::Error || last->stopReason == ai::StopReason::Aborted)
-            throw std::runtime_error(last->errorMessage.value_or("request failed"));
-        if (!options.json && i + 1 == options.prompts.size()) answer(*last);
+        if (last->stopReason == ai::StopReason::Error || last->stopReason == ai::StopReason::Aborted) {
+            const auto error = last->errorMessage.value_or("request failed");
+            if (!options.repl) throw std::runtime_error(error);
+            writeLine("Error: " + terminalText(error));
+            continue;
+        }
+        if (!options.repl && !options.json && i == options.prompts.size()) answer(*last);
     }
     return 0;
 }

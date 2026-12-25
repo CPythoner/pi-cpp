@@ -258,12 +258,37 @@ SessionHeader makeSessionHeader(const fs::path& workspace, const std::string& id
     return {std::move(header)};
 }
 
+SessionStore SessionStore::inMemory(const fs::path& workspace, const std::string& id) {
+    return SessionStore({}, makeSessionHeader(workspace, id).wire.dump() + "\n");
+}
+
 SessionStore SessionStore::create(const fs::path& file, const fs::path& workspace,
                                   const std::string& id) {
-    auto header = makeSessionHeader(workspace, id);
-    SessionStore store(location(file), header.wire.dump() + "\n");
+    auto store = inMemory(workspace, id);
+    store.file_ = location(file);
     detail::writeSessionFile(store.file_, {}, store.bytes_);
     return store;
+}
+
+SessionStore SessionStore::saveAs(const fs::path& file, const std::string& id) const {
+    if (!document_.skippedLines.empty()) throw std::runtime_error("cannot save damaged session");
+    auto header = document_.header.wire;
+    if (!file_.empty()) {
+        if (header.at("id") == id) throw std::runtime_error("copy needs a new session id");
+        if (detail::readSessionFile(file_) != bytes_) throw std::runtime_error("session changed");
+        header["timestamp"] = now();
+    }
+    header["id"] = id;
+    validateHeader(header);
+    checkWriteFields(header);
+    auto bytes = header.dump() + "\n";
+    for (const auto& entry : document_.entries) {
+        checkWriteFields(entry.wire);
+        bytes += entry.wire.dump() + "\n";
+    }
+    SessionStore copy(location(file), std::move(bytes));
+    detail::writeSessionFile(copy.file_, {}, copy.bytes_);
+    return copy;
 }
 
 SessionStore SessionStore::open(const fs::path& file, const fs::path& workspace) {
@@ -271,6 +296,45 @@ SessionStore SessionStore::open(const fs::path& file, const fs::path& workspace)
     SessionStore store(path, detail::readSessionFile(path));
     if (fs::u8path(field(store.document_.header.wire, "cwd")) != root(workspace))
         throw std::runtime_error("session belongs to another workspace");
+    return store;
+}
+
+std::optional<SessionStore> SessionStore::find(const fs::path& directory, const fs::path& workspace,
+                                               const std::optional<std::string>& id) {
+    const auto cwd = root(workspace);
+    fs::path match;
+    std::string selectedId;
+    fs::file_time_type newest{};
+    for (const auto& item : fs::directory_iterator(directory)) {
+        const auto& file = item.path();
+        if (file.extension() != ".jsonl" || !fs::is_regular_file(item.symlink_status())) continue;
+        SessionHeader header;
+        try {
+            header = parseSession(detail::readSessionHeaderLine(file)).header;
+        } catch (const std::runtime_error&) {
+            // Ignore inaccessible files and unsupported headers, never a selected log's body.
+            continue;
+        }
+        if (fs::u8path(field(header.wire, "cwd")) != cwd) continue;
+        const auto candidateId = field(header.wire, "id");
+        if (id) {
+            if (candidateId != *id) continue;
+            if (!match.empty()) throw std::runtime_error("ambiguous session id");
+        } else {
+            const auto modified = item.last_write_time();
+            if (!match.empty() && (modified < newest ||
+                                   (modified == newest && file.filename() <= match.filename())))
+                continue;
+            newest = modified;
+        }
+        match = file;
+        selectedId = candidateId;
+    }
+    if (match.empty()) return std::nullopt;
+    auto store = open(match, cwd);
+    if (store.document().header.wire.at("id") != selectedId)
+        throw std::runtime_error("session changed during discovery");
+    if (!store.document().skippedLines.empty()) throw std::runtime_error("cannot resume damaged session");
     return store;
 }
 
@@ -283,7 +347,7 @@ std::string SessionStore::append(Json payload) {
         kind = validatePayload(payload);
         if (kind == Kind::Message && payload.at("message").at("role") == "assistant")
             payload.at("message").erase("diagnostics");
-        checkWriteFields(payload);
+        if (!file_.empty()) checkWriteFields(payload);
     } catch (const Json::exception&) {
         throw std::runtime_error("invalid session payload");
     }
@@ -295,7 +359,10 @@ std::string SessionStore::append(Json payload) {
     const auto ms = timestamp(payload);
     auto suffix = payload.dump() + "\n";
     if (bytes_.back() != '\n') suffix.insert(0, 1, '\n');
-    detail::writeSessionFile(file_, bytes_, suffix);
+    if (!file_.empty())
+        detail::writeSessionFile(file_, bytes_, suffix);
+    else if (suffix.size() > detail::maxSessionBytes - bytes_.size())
+        throw std::runtime_error("session exceeds 32 MiB");
     bytes_ += suffix;
     entries.push_back({kind, std::move(payload), ms});
     return id;

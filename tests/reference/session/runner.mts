@@ -28,5 +28,8 @@ for (const file of files) {
     const rows = loadEntriesFromFile(file);
     assert.deepEqual(rows, parseSessionEntries(readFileSync(file, "utf8")));
     const { messages, thinkingLevel, model } = buildSessionContext(rows.slice(1));
-    console.log(JSON.stringify({ file, rows, thinkingLevel, model, llm: convertToLlm(messages) }));
+    const manager = SessionManager.open(file);
+    const ids = [undefined, ...rows.slice(1).map(row => row.id), "missing"];
+    const branches = ids.map(id => manager.getBranch(id).map(entry => entry.id));
+    console.log(JSON.stringify({ file, rows, thinkingLevel, model, branches, llm: convertToLlm(messages) }));
 }

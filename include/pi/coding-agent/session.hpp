@@ -46,6 +46,8 @@ struct SessionDocument {
     std::vector<SessionEntry> entries;
     std::vector<std::size_t> skippedLines; // one-based JSON syntax errors, inspection only
     std::string dump() const;
+    // Root-to-entry indices in entries. Defaults to the last row, empty for an unknown id.
+    std::vector<std::size_t> branch(const std::optional<std::string>& id = std::nullopt) const;
     SessionContext context() const;
 };
 
@@ -59,10 +61,19 @@ std::vector<ai::Message> sessionToLlm(const std::vector<agent::AgentMessage>& me
 // single store. Reopen after any write failure. Never infer a path from an id.
 class SessionStore {
   public:
+    static SessionStore inMemory(const std::filesystem::path& workspace, const std::string& id);
     static SessionStore create(const std::filesystem::path& file, const std::filesystem::path& workspace,
                                const std::string& id);
     static SessionStore open(const std::filesystem::path& file, const std::filesystem::path& workspace);
 
+    // Search direct .jsonl children by exact header id or latest modification time.
+    // Only sessions belonging to workspace qualify. A repeated exact match is an error.
+    static std::optional<SessionStore> find(const std::filesystem::path& directory,
+                                            const std::filesystem::path& workspace,
+                                            const std::optional<std::string>& id = std::nullopt);
+    // Exclusive snapshot. A disk-backed source requires a different session id.
+    SessionStore saveAs(const std::filesystem::path& file, const std::string& id) const;
+    const std::filesystem::path& file() const noexcept { return file_; } // empty for memory
     const SessionDocument& document() const noexcept { return document_; }
     // Payload includes type and variant fields only. Returns the generated entry id.
     std::string append(nlohmann::json payload);

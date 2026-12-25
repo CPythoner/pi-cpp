@@ -12,6 +12,7 @@ namespace {
 void help() {
     std::cout << "picpp v" << PICPP_VERSION << R"(
 Usage:
+  picpp [options]             Interactive on terminals, print on pipes
   picpp -p [options] [--] "prompt" ["next prompt" ...]
   picpp --mode json [options] "prompt"
   picpp --help | --version
@@ -23,13 +24,17 @@ Usage:
   --model ID                 Exact id or provider/id
   --provider NAME            Treat --model as a literal id under NAME
   --session FILE             Create or continue a private v3 JSONL file
-  --no-session               Use in-memory history only (default)
+  --continue                 Continue the latest workspace session or create one
+  --resume ID                Resume a workspace session by exact header ID
+  --session-dir DIR          Discovery and /save directory (default: CONFIG/sessions)
+  --no-session               Keep history in memory and disable /save
   --project-instructions     Send the current directory's AGENTS.md to the model
   -t, --tools LIST           Comma-separated read,write,edit,bash (default read)
   --no-tools                 Disable all tools
   --bash-path FILE           Absolute Bash executable for the bash tool
   --approve-stdin            Reserve stdin for per-call approvals (prompts in argv)
 
+Interactive commands: /help, /model [ID], /new, /clear, /save [FILE], /exit. Ctrl+C cancels the current turn.
 The workspace is the current directory. Piped input prefixes the first prompt.
 File changes and Bash require a separate yes on a terminal or approval stdin.
 Bash runs as your user and can access files outside the workspace.
@@ -91,8 +96,14 @@ Options parse(const std::vector<std::string>& args) {
             options.config = std::filesystem::u8path(value());
         else if (arg == "--session")
             options.session = std::filesystem::u8path(value());
+        else if (arg == "--session-dir")
+            options.sessionDir = std::filesystem::u8path(value());
+        else if (arg == "--continue")
+            options.continueRecent = true;
+        else if (arg == "--resume")
+            options.resume = value();
         else if (arg == "--no-session")
-            continue;
+            options.noSession = true;
         else if (arg == "--project-instructions")
             options.projectInstructions = true;
         else if (arg == "--tools")
@@ -106,9 +117,12 @@ Options parse(const std::vector<std::string>& args) {
         else
             throw Usage("unknown option");
     }
-    if (!seen.count("--print") && !seen.count("--mode")) throw Usage("specify -p or --mode");
+    options.repl = !seen.count("--print") && !seen.count("--mode") && !options.approvalInput &&
+                   terminalInput() && terminalOutput();
     if (!options.provider.empty() && options.model.empty()) throw Usage("--provider requires --model");
-    if (seen.count("--session") && seen.count("--no-session"))
+    if (seen.count("--session") + seen.count("--no-session") + seen.count("--continue") +
+            seen.count("--resume") > 1 ||
+        (options.noSession && !options.sessionDir.empty()))
         throw Usage("conflicting session options");
     if (seen.count("--tools") && seen.count("--no-tools")) throw Usage("conflicting tool options");
     if (!options.bash.empty() &&
@@ -124,7 +138,7 @@ Options parse(const std::vector<std::string>& args) {
                 options.prompts.front().insert(0, input);
         }
     }
-    if (options.prompts.empty()) throw Usage("missing prompt");
+    if (options.prompts.empty() && !options.repl && !args.empty()) throw Usage("missing prompt");
     for (const auto& prompt : options.prompts)
         if (prompt.find_first_not_of(" \t\r\n") == std::string::npos ||
             prompt.find('\0') != std::string::npos)
@@ -135,7 +149,7 @@ Options parse(const std::vector<std::string>& args) {
 int run(const std::vector<std::string>& args) {
     try {
         setupTerminal();
-        if (args.empty() || (args.size() == 1 && (args[0] == "--help" || args[0] == "-h"))) {
+        if (args.size() == 1 && (args[0] == "--help" || args[0] == "-h")) {
             help();
             return 0;
         }
@@ -144,9 +158,14 @@ int run(const std::vector<std::string>& args) {
             return 0;
         }
         auto options = parse(args);
+        if (interrupted()) return interrupted();
+        if (!options.repl && options.prompts.empty()) {
+            help();
+            return 0;
+        }
         if (options.config.empty()) options.config = defaultConfig();
         if (interrupted()) return interrupted();
-        return runPrint(options);
+        return runSession(options);
     } catch (const Usage& e) {
         if (interrupted()) return interrupted();
         std::cerr << "picpp: " << e.what() << ". See picpp --help.\n";

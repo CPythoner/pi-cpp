@@ -78,7 +78,7 @@ picpp_add_sdk_consumer_test(
 
 add_test(NAME picpp_version COMMAND $<TARGET_FILE:picpp> --version)
 set_tests_properties(picpp_version PROPERTIES
-    PASS_REGULAR_EXPRESSION "^picpp v0\\.1\\.0"
+    PASS_REGULAR_EXPRESSION "^picpp v0\\.1\\.1"
 )
 
 add_test(NAME picpp_help COMMAND $<TARGET_FILE:picpp> --help)
@@ -134,6 +134,12 @@ if(PROJECT_IS_TOP_LEVEL)
             "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_print.py"
             --cli $<TARGET_FILE:picpp> --bash "${test_git_bash}")
         set_tests_properties(test_print PROPERTIES TIMEOUT 90)
+        add_test(NAME test_repl COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_repl.py" $<TARGET_FILE:picpp>)
+        set_tests_properties(test_repl PROPERTIES TIMEOUT 60)
+        add_test(NAME test_resume COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_resume.py" $<TARGET_FILE:picpp>)
+        set_tests_properties(test_resume PROPERTIES TIMEOUT 60)
         add_test(NAME test_install COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/install/check.py"
             --cmake "${CMAKE_COMMAND}" --build "${PROJECT_BINARY_DIR}" --config "$<CONFIG>"

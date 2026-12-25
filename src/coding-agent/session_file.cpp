@@ -1,5 +1,6 @@
 #include "session_file.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 #ifdef _WIN32
@@ -125,6 +126,29 @@ std::string contents(const File& file) {
     return bytes;
 }
 } // namespace
+
+// Discovery only needs the first nonblank line. Apply the same handle checks
+// as a full open, even when the body is too large or damaged to resume.
+std::string readSessionHeaderLine(const Path& path) {
+    File file(path, Access::Read);
+    auto remaining = std::min(file.size(), maxSessionBytes);
+    std::string line;
+    char buffer[4096];
+    while (remaining) {
+        const auto n = file.read(buffer, std::min(remaining, sizeof(buffer)));
+        if (!n) fail();
+        remaining -= n;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (buffer[i] != '\n') {
+                line.push_back(buffer[i]);
+            } else {
+                if (line.find_first_not_of(" \t\r") != std::string::npos) return line;
+                line.clear();
+            }
+        }
+    }
+    return line;
+}
 
 std::string readSessionFile(const Path& path) { return contents(File(path, Access::Read)); }
 

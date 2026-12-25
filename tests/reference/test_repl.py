@@ -1,0 +1,169 @@
+"""Exercise the line interface via a real terminal and a loopback model."""
+import json
+import os
+from pathlib import Path
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import ThreadingHTTPServer
+
+from test_print import Handler, KEY, call, check, rows, setup, users
+
+
+def terminal(cli, server, root, env, color, commands=False, no_session=False):
+    import pty
+
+    master, slave = pty.openpty()
+    args = [cli, "--no-session"] if no_session else [cli]
+    proc = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, cwd=root, env=env)
+    os.close(slave)
+    pending = b""
+
+    def expect(marker):
+        nonlocal pending
+        end = time.monotonic() + 7
+        while marker.encode() not in pending:
+            if not select.select([master], [], [], max(0, end - time.monotonic()))[0]:
+                raise AssertionError((marker, pending))
+            try:
+                data = os.read(master, 4096)
+            except OSError:
+                data = b""
+            check(data, ("early exit", marker, pending))
+            pending += data
+        chunk, sep, pending = pending.partition(marker.encode())
+        return chunk + sep
+
+    def send(line):
+        os.write(master, (line + "\n").encode())
+
+    try:
+        check((b"\x1b[" in expect("> ")) == color, "prompt style")
+        send("/help")
+        check(b"/exit" in expect("> "), "help")
+        send("/model")
+        check(b"local/default" in expect("> "), "model")
+        send("/unknown")
+        check(b"Unknown" in expect("> "), "unknown command")
+        if color:
+            send("中文")
+            expect("第一段")
+            server.release.set()
+            msg = expect("> ")
+            check("第二段".encode() in msg and b"\x1b[2J" not in msg, "unsafe output")
+            send("use tool")
+            msg = expect("> ")
+            check(b"read" in msg and b"done" in msg and b"verified" in msg, msg)
+            check(len(users(server.requests[1])) == 2, "lost history")
+            server.release.clear()
+            send("slow")
+            check(server.started.wait(5), "no hanging request")
+            proc.send_signal(signal.SIGINT)
+            check(b"Cancelled" in expect("> "), "cancellation")
+            server.release.set()
+            send("again")
+            check(b"resumed" in expect("> "), "cancel killed REPL")
+        if no_session:
+            blocked = root / "unsaved.jsonl"
+            send("/save " + str(blocked))
+            check(b"disabled" in expect("> ") and not blocked.exists(), "explicit no-session")
+        if commands:
+            def issue(line, expected):
+                send(line)
+                result = expect("> ")
+                check(expected.encode() in result and KEY.encode() not in result, result)
+
+            issue("first turn", "alpha")
+            issue("/model local/group/fast", "Model: local/group/fast")
+            issue("/model missing", "Error")
+            issue("/model unavailable/offline", "Missing API key")
+            issue("/new extra", "Unknown")
+            issue("/model", "local/group/fast")
+            issue("next turn", "beta")
+            check(server.requests[1]["model"] == "group/fast" and
+                  len(users(server.requests[1])) == 2, "switch lost history or model")
+            issue("/save", "Saved")
+            directory = Path(env["PICPP_CONFIG_DIR"]) / "sessions"
+            saved, = directory.glob("*.jsonl")
+            data = rows(saved.read_bytes())
+            check([r["modelId"] for r in data if r["type"] == "model_change"] ==
+                  ["default", "group/fast"], "model log")
+            issue("/save " + str(saved), "Error")
+            issue("after conflict", "gamma")
+            original = saved.read_bytes()
+            check(b"gamma" in original and KEY.encode() not in original, "detached on error")
+            copy = root.parent / "另存 file.jsonl"
+            issue("/save " + str(copy), "Saved")
+            check(rows(copy.read_bytes())[0]["id"] != data[0]["id"], "copy ID")
+            issue("after copy", "delta")
+            check(b"delta" in copy.read_bytes() and saved.read_bytes() == original, "wrong target")
+            snapshot = copy.read_bytes()
+            for cmd, answer in [("/clear", "epsilon"), ("/new", "zeta")]:
+                issue(cmd, "New session")
+                issue("fresh", answer)
+                check(len(users(server.requests[-1])) == 1 and
+                      server.requests[-1]["model"] == "group/fast", "reset")
+            check(copy.read_bytes() == snapshot and not server.script, "reset modified old log")
+        send("/exit")
+        check(proc.wait(timeout=5) == 0, "exit")
+    finally:
+        server.release.set()
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+        os.close(master)
+
+
+def run(cli, server, base):
+    root, env = setup(server, base)
+    server.requests = []
+    server.script = ["piped"]
+    result = subprocess.run([cli], input="管道".encode(), cwd=root, env=env, capture_output=True, timeout=8)
+    check(result.returncode == 0 and result.stdout.splitlines() == [b"piped"] and not result.stderr,
+          ("pipe fallback", result))
+    check(not server.script, "pipe ignored")
+    if os.name == "posix":
+        import pty
+        master, slave = pty.openpty()
+        try:
+            server.script = [call("write", path="forbidden", content="unsafe"), "redirected"]
+            proc = subprocess.run([cli, "--tools", "write", "redirect"], stdin=slave, cwd=root, env=env,
+                                  capture_output=True, timeout=8)
+            check(proc.returncode == 0 and proc.stdout == b"redirected\n" and not proc.stderr,
+                  "redirected stdout must never prompt for approval")
+            check(not (root / "forbidden").exists() and not server.script, "unexpected write")
+        finally:
+            os.close(slave)
+            os.close(master)
+        env.pop("NO_COLOR", None)
+        server.requests = []
+        server.script = [("第一段", "\x1b[2J第二段"), call("read", path="AGENTS.md"), "verified", "wait", "resumed"]
+        terminal(cli, server, root, dict(env, TERM="xterm-256color"), True)
+        terminal(cli, server, root, dict(env, TERM="dumb"), False)
+        terminal(cli, server, root, dict(env, TERM="xterm", NO_COLOR="1"), False, no_session=True)
+        check(len(server.requests) == 5 and not server.script, "wrong request count")
+        server.requests = []
+        models = Path(env["PICPP_CONFIG_DIR"]) / "models.json"
+        config = json.loads(models.read_text())
+        config["providers"]["unavailable"] = dict(config["providers"]["local"],
+                                                   models=[{"id": "offline"}], apiKey="$PICPP_ABSENT")
+        env.pop("PICPP_ABSENT", None)
+        models.write_text(json.dumps(config))
+        server.script = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta"]
+        terminal(cli, server, root, dict(env, TERM="dumb"), False, commands=True)
+    check(not server.invalid, "invalid request")
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as httpd, tempfile.TemporaryDirectory() as tmp:
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            run(Path(sys.argv[1]).resolve(), httpd, Path(tmp))
+        finally:
+            httpd.shutdown()
+            thread.join()

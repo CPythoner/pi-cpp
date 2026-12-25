@@ -13,11 +13,11 @@
 
 ## 0. 当前执行顺序（2026-12-25）
 
-**唯一开发目标为 `v0.1.0` print MVP 与会话格式。** 最新发布为 [v0.0.4](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4)。
+**当前版本为 [v0.1.1](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) REPL 与会话恢复。**
 
-1. W01–W04 已关闭，三平台各通过 31 项，固定上游差分通过 182 组。标签与发布页核对见[发布记录](closeout/v0.0.4.md)。
-2. P01、P02、S01、P03、[S02](design/v0.1.0.md#s02-本地验收记录) 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。[v0.1.0 验收记录](closeout/v0.1.0.md)列出候选、偏差与分发范围。合并和标签核对后进入 v0.1.1。
-3. 保留原工作树中的跨版本预览。v0.1.1 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
+1. P01、P02、S01、P03、S02 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。合并、标签与附件校验见[发布记录](closeout/v0.1.0.md)。
+2. [TERM-01](design/v0.1.1.md) 三平台各通过 39 项测试，固定上游差分通过 302 组。[分发包](closeout/v0.1.1.md)通过解压、独立 SDK 和 v0.1.0 交替读写验证。发布后核对标签与附件，再启动 v0.1.2。
+3. 保留原工作树中的跨版本预览。v0.1.2 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
 勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
@@ -227,8 +227,9 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | System prompt | Compatible | v0.1.0 | Partial · 69 组对照通过，仅显式加载工作区根指引，省略上游文档导航和全局扫描 |
 | 配置与模型选择 | Compatible | v0.1.0 | Partial · 自定义 openai-completions，20 组上游对照，7 组回环测试。仅支持环境变量引用 |
 | print CLI | Compatible | v0.1.0 | Partial · [9 组真实 CLI 对照与进程回归](design/v0.1.0.md#p03-本地验收记录)。精确模型选择，显式存盘，文件变更和 Bash 逐次审批 |
-| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · v3 九类记录、追加、末条父链与已有摘要通过[本地验收](design/v0.1.0.md#s01-本地验收记录)。选支和自动压缩未开放 |
+| Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · [v3 九类记录与已有摘要](design/v0.1.0.md#s01-本地验收记录)、[父链查询和工作区恢复](design/v0.1.1.md#term-01-命令与恢复验收记录)通过本地测试。选支和自动压缩未开放 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
+| 行式 REPL | Compatible 或文档化 Partial | v0.1.1 | Partial · [TERM-01](design/v0.1.1.md) 支持多轮、取消、模型切换、保存与按 ID 恢复。无上游模型选择器和会话选择器。见[验收记录](closeout/v0.1.1.md) |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
 | RPC | Compatible 或文档化 Partial | v0.2.1 | Planned |
 | grep/find/ls | Compatible | v0.2.1 | Partial · 仅 find / grep 预览 |
@@ -250,8 +251,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.2` | 地基 | **Provider / SSE + Differential 基座** | OpenAI-compatible 真实流；真实 pi fixture/reference harness | 已发布 · R02 已核对 |
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
-| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | **当前** · 本地验收通过，待合并和标签核对 |
-| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | 未开始 · TUI 恢复不计入 REPL |
+| `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 已发布 · 标签与三个安装包已核对 |
+| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | **当前** · TERM-01 通过三平台验收 |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
 | `v0.2.0` | **好用** | TUI | 先验证 FTXUI，保留 REPL 降级，SDK 不依赖 UI | 冻结预览 · T01–T02 |
@@ -414,15 +415,17 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 
 ### v0.1.1 — REPL + Resume
 
-关联任务　TERM-01。未到本版本前保持冻结。
+关联任务　[TERM-01 设计与验收](design/v0.1.1.md)。全屏 TUI 的恢复预览不计入行模式验收。
 
-- [ ] **未开始** line REPL + ANSI streaming + tool blocks。
-- [ ] **未开始** Ctrl+C 当前轮取消。
-- [ ] **未开始** `/help /model /clear /new /save /exit`。
-- [ ] **未开始** Windows VT/UTF-8；non-TTY fallback。
-- [ ] **未开始** session tree 基础 path query。
-- [ ] **未开始** `--continue` / `--resume <id>`。
-- [ ] **未开始** REPL 只消费 coding-agent public API/event。
+- [x] **TERM-01 本地通过** 行式多轮对话、ANSI 样式、增量文本与工具起止状态。
+- [x] **TERM-01 本地通过** Ctrl+C 当前轮取消，保留进程继续对话。
+- [x] **TERM-01 本地通过** `/help`、`/model [ID]` 查询与切换、`/clear`、`/new`、`/save [FILE]`、`/exit`。
+- [x] **TERM-01 本地通过** Windows 宽字符输入输出、已有 VT 模式及无颜色降级，重定向自动走 print。
+- [x] **TERM-01 本地通过** `SessionDocument::branch` 只读父链查询，已对照上游 getBranch。
+- [x] **TERM-01 本地通过** `--continue` / `--resume <id>`，按工作区与完整 ID 恢复，见[验收记录](design/v0.1.1.md#term-01-命令与恢复验收记录)。
+- [x] **TERM-01 本地通过** REPL 通过 `pi::coding-agent` 及其公开依赖消费 SDK 事件，未引用私有头文件。
+- [x] **TERM-01 候选验收** [三平台分发包与跨版本读写](closeout/v0.1.1.md)通过。
+- [ ] 合并后核对候选与发布树差异、标签指向、GitHub Release 和公开附件摘要。
 
 ---
 

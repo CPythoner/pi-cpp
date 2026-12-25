@@ -49,23 +49,30 @@ std::string bashText(const agent::BashExecutionMessage& msg) {
 }
 } // namespace
 
+std::vector<std::size_t> SessionDocument::branch(const std::optional<std::string>& id) const {
+    if (!skippedLines.empty()) throw std::runtime_error("cannot traverse damaged session");
+    std::vector<std::size_t> path;
+    if (entries.empty()) return path;
+    auto wanted = id ? nlohmann::json(*id) : entries.back().wire.at("id");
+    // Parsing guarantees that parents precede their children.
+    for (auto i = entries.size(); i > 0 && !wanted.is_null(); --i) {
+        const auto& row = entries[i - 1].wire;
+        if (row.at("id") != wanted) continue;
+        path.push_back(i - 1);
+        wanted = row.at("parentId");
+    }
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+
 SessionContext SessionDocument::context() const {
     if (!skippedLines.empty()) throw std::runtime_error("cannot resume damaged session");
     SessionContext result;
-    if (entries.empty()) return result;
-    // Parents precede their children. Walk backwards once without including siblings.
-    std::vector<const SessionEntry*> path;
-    auto wanted = entries.back().wire.at("id");
-    for (auto it = entries.rbegin(); it != entries.rend() && !wanted.is_null(); ++it) {
-        if (it->wire.at("id") != wanted) continue;
-        path.push_back(&*it);
-        wanted = it->wire.at("parentId");
-    }
-    std::reverse(path.begin(), path.end());
+    const auto path = branch();
     auto compaction = path.end();
     for (auto it = path.begin(); it != path.end(); ++it) {
-        const auto& row = (*it)->wire;
-        auto kind = (*it)->kind;
+        const auto& row = entries[*it].wire;
+        auto kind = entries[*it].kind;
         if (kind == Kind::ThinkingLevelChange)
             result.thinkingLevel = row.at("thinkingLevel").get<std::string>();
         if (kind == Kind::ModelChange)
@@ -78,16 +85,16 @@ SessionContext SessionDocument::context() const {
     }
     auto start = path.begin();
     if (compaction != path.end()) {
-        const auto& summary = **compaction;
+        const auto& summary = entries[*compaction];
         result.messages.emplace_back(agent::CompactionSummaryMessage{
             summary.wire.at("summary").get<std::string>(), summary.timestampMillis});
-        start = std::find_if(path.begin(), compaction, [&](const auto* entry) {
-            return entry->wire.at("id") == summary.wire.at("firstKeptEntryId");
+        start = std::find_if(path.begin(), compaction, [&](std::size_t index) {
+            return entries[index].wire.at("id") == summary.wire.at("firstKeptEntryId");
         });
     }
     // Compaction rows are metadata. Only the last summary above is emitted.
     for (auto it = start; it != path.end(); ++it)
-        addMessage(result, **it);
+        addMessage(result, entries[*it]);
     return result;
 }
 

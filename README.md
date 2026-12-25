@@ -56,12 +56,13 @@ pi::coding_agent
 | v0.0.3 | Agent 主循环 | [已发布](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.3) · [验收记录](docs/closeout/v0.0.3.md) |
 | v0.0.4 | coding-agent 工具四件套 | [read、write、edit、bash](docs/design/v0.0.4.md) · [验收记录](docs/closeout/v0.0.4.md) · [Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.0.4) |
 | v0.1.0 | print MVP + Stable Session Wire | [print、会话存储和 SDK 安装](docs/design/v0.1.0.md) · [验收记录](docs/closeout/v0.1.0.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) |
+| v0.1.1 | REPL + resume | [行式对话与会话恢复](docs/design/v0.1.1.md) · [验收记录](docs/closeout/v0.1.1.md) · [下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) |
 
 完整路线见 [docs/dev-plan.md](docs/dev-plan.md)；v0.0.3 的设计与验收见 [Agent 主循环](docs/design/v0.0.3.md) 和 [验证记录](docs/closeout/v0.0.3.md)；长期架构与工程方法见 [docs/README.md](docs/README.md)。
 
-## 下载 v0.1.0
+## 下载 v0.1.1
 
-从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
+从 [GitHub Release](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) 选择平台包，按同页的 `SHA256SUMS` 核对下载文件。macOS 用 `shasum -a 256 文件名`，Linux 用 `sha256sum 文件名`，Windows 用 `Get-FileHash 文件名 -Algorithm SHA256`。解压后用 `bin/picpp --version` 或 `bin\picpp.exe --version` 检查。整个解压目录就是下文的 CMake 安装前缀。
 
 - macOS arm64 包最低系统版本为 26.6，只有链接器临时签名，未经 Developer ID 签名和公证。
 - Windows x64 包使用 MSVC 19.42 Release，需对应的 Visual C++ 运行库，执行 Bash 工具还需 Git for Windows。
@@ -84,10 +85,10 @@ ctest --preset release
 ./build/release/picpp --help
 ```
 
-v0.1.0 的版本输出
+当前开发分支的版本输出
 
 ```text
-picpp v0.1.0
+picpp v0.1.1
 ```
 
 [CodingAgent](include/pi/coding-agent/coding_agent.hpp) 接收工作区和 AgentLoopConfig，默认增加只读文本工具。独立使用 [createReadTool](include/pi/coding-agent/tools.hpp) 时链接 `pi::coding-agent`。参见[独立调用与审批示例](tests/consumer/test_coding_agent_sdk.cpp)。写入、编辑和 Bash 分别由宿主显式启用。
@@ -169,6 +170,33 @@ pi::agent::AgentLoopConfig chooseModel(const std::filesystem::path& trustedConfi
 ```
 
 将返回值传给下方的 `runTask`。显式选择优先于默认项。两者都缺失时，目录中必须只有一个模型。密钥字段仅接受 `$NAME` 或 `${NAME}`，每次请求从当前进程环境读取。请勿将密钥写进配置、请求地址或提示词。配置入口仅支持 OpenAI-compatible 的 `openai-completions`，要求 HTTPS，本机回环地址可用 HTTP。模型级地址可覆盖提供方地址，使用同一个提供方凭据，请检查两者。请求不跟随重定向。详细限制见 [P02 配置契约](docs/design/v0.1.0.md#p02-实现契约)。
+
+### 使用行式对话
+
+配置模型和环境变量后，在终端启动 `./build/release/picpp`。在 `picpp>` 后输入问题，回车发送。模型回答分段显示，工具调用标出开始、完成或失败。Ctrl+C 取消当前轮并回到提示符。输入 `/help` 查看帮助，`/model` 查看当前模型，`/exit` 退出。默认只启用 read。
+
+| 命令 | 效果 |
+| --- | --- |
+| `/model team/group/fast` | 按唯一 ID 或 provider/ID 切换。保留历史，下次请求会把上下文发给新模型。仅本次运行生效。 |
+| `/save` | 首次保存到配置目录下的 `sessions`，显示会话 ID 和文件路径。此后每轮追加。已有文件时仅显示当前 ID。 |
+| `/save 备份 1.jsonl` | 整行剩余文字作为路径，无需引号。独占创建文件并切换到新文件，目标已存在时拒绝覆盖。 |
+| `/new` 或 `/clear` | 保留当前模型和工具，重新从空白内存会话开始。未保存的历史会丢弃，旧文件保留。 |
+
+默认不写盘。需要保留首轮起的对话时，在同一工作区运行以下命令。
+
+```bash
+./build/release/picpp --continue
+./build/release/picpp --resume SESSION_ID
+./build/release/picpp --session-dir /path/to/private/sessions --continue
+```
+
+将 `SESSION_ID` 换成 `/save` 显示的完整 ID。`--continue` 按文件修改时间恢复最近一次会话，找不到匹配时新建文件。`--resume` 只接受唯一完整 ID。两个选项都只查找当前工作区在指定目录下的直属 `.jsonl` 文件，默认目录是可信配置目录下的 `sessions`。选中的文件损坏时会停止。已知完整路径时可直接用 `--session FILE` 新建或恢复。上述三种入口与 `--no-session` 互斥，后者还会禁用 `/save`。
+
+恢复不会重放旧工具。模型和权限取自本次启动参数和受信配置，指定 `--model` 可覆盖默认模型。会话文件为明文，请使用私有目录。
+
+设置 `NO_COLOR=1` 或设置 `TERM=dumb` 可关闭样式。Windows 使用系统控制台的宽字符接口，只有输出已支持虚拟终端序列时才使用颜色。
+
+只要输入或输出被重定向，就自动以 print 方式运行，无需 `-p`。此时不会等待键盘审批。明确启用 `--approve-stdin` 的自动化调用仍按原协议读取审批。v0.1.0 发布包请使用下方的显式 print 命令。
 
 ### 运行 print 命令行
 
@@ -271,7 +299,7 @@ void enableBash(pi::agent::AgentLoopConfig& config,
 
 默认超时上限 10 秒。POSIX 使用 `/bin/bash`，Windows 使用 Git for Windows 的 Bash。非标准安装时将 `options.shellPath` 设为可信的绝对路径，例如 Git 安装目录中的 `usr/bin/bash.exe`。参见[调用契约](docs/design/v0.0.4.md#调用契约)和[四工具调用示例](tests/reference/bash/main.cpp)。示例只允许内置测试命令，生产宿主需自行接入逐次审批。
 
-从 `v0.0.3` 起，SDK 提供 Agent 主循环与工具调度。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。当前命令行支持单次任务。交互式 REPL 留在 v0.1.1。
+从 `v0.0.3` 起，SDK 提供 Agent 主循环与工具调度。使用 [Agent SDK](include/pi/agent/agent.hpp) 时链接 `pi::agent`，注入 Provider 或 streamFn 后调用 `prompt`。工具执行和事件订阅示例见[独立消费者测试](tests/consumer/test_agent_sdk.cpp)。[设计说明](docs/design/v0.0.3.md)列出队列与回调契约、参数校验范围。行式交互和单次任务共用相同的运行时。
 
 ## 本地要求
 

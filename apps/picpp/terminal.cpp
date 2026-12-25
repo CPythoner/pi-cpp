@@ -80,6 +80,10 @@ std::size_t readInput(char* data, std::size_t count) {
 void setupTerminal() {
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
+    // A console app launched from a new process group can inherit ignored Ctrl+C.
+    // Restore delivery for an attached terminal without touching redirected jobs.
+    if (terminalInput() && terminalOutput() && !SetConsoleCtrlHandler(nullptr, FALSE))
+        throw std::runtime_error("cannot enable console interrupts");
     if (!SetConsoleCtrlHandler(onControl, TRUE))
         throw std::runtime_error("cannot handle console signals");
 #else
@@ -90,7 +94,7 @@ void setupTerminal() {
 #endif
 }
 
-void writeLine(const std::string& text) {
+void writeText(const std::string& text) {
 #ifdef _WIN32
     // Keep redirected streams UTF-8 without changing the user's console code page.
     const auto handle = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -104,7 +108,6 @@ void writeLine(const std::string& text) {
             if (!size) throw std::runtime_error("invalid UTF-8 response");
             wide.resize(static_cast<std::size_t>(size));
         }
-        wide += L"\r\n";
         std::size_t offset = 0;
         while (offset < wide.size()) {
             DWORD n = 0;
@@ -117,8 +120,83 @@ void writeLine(const std::string& text) {
         return;
     }
 #endif
-    std::cout << text << '\n' << std::flush;
+    std::cout << text << std::flush;
     if (!std::cout) throw std::runtime_error("cannot write standard output");
+}
+
+void writeLine(const std::string& text) {
+#ifdef _WIN32
+    if (terminalOutput()) {
+        writeText(text + "\r\n");
+        return;
+    }
+#endif
+    writeText(text + "\n");
+}
+
+bool consumeCancel() {
+    int expected = 130;
+    return status.compare_exchange_strong(expected, 0);
+}
+
+bool terminalOutput() {
+#ifdef _WIN32
+    DWORD mode;
+    return GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode) != 0;
+#else
+    return isatty(STDOUT_FILENO) != 0;
+#endif
+}
+
+bool terminalColor() {
+#ifdef _WIN32
+    if (!environment(L"NO_COLOR").empty() || environment(L"TERM") == L"dumb") return false;
+    DWORD mode;
+    return GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode) &&
+           (mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+#else
+    if (std::getenv("NO_COLOR")) return false;
+    const auto* term = std::getenv("TERM");
+    if (term && std::string(term) == "dumb") return false;
+    return term && *term;
+#endif
+}
+
+std::optional<std::string> readTerminalLine() {
+#ifdef _WIN32
+    std::wstring wide;
+    while (!interrupted()) {
+        wchar_t chunk[1024];
+        DWORD n = 0;
+        if (!ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), chunk, 1024, &n, nullptr)) {
+            if (interrupted()) return {};
+            throw std::runtime_error("cannot read console");
+        }
+        if (!n || chunk[0] == 26) return {};
+        wide.append(chunk, n);
+        if (wide.size() > 1024 * 1024) throw std::runtime_error("input too long");
+        if (wide.back() == L'\n') break;
+    }
+    if (interrupted()) return {};
+    const auto n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(),
+                                       static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+    if (!n || n > 1024 * 1024) throw std::runtime_error("invalid console input");
+    std::string line(n, '\0');
+    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), static_cast<int>(wide.size()),
+                        line.data(), n, nullptr, nullptr);
+    line.pop_back();
+#else
+    std::string line;
+    char c;
+    while (true) {
+        if (!readInput(&c, 1)) return {};
+        if (c == '\n') break;
+        if (line.size() >= 1024 * 1024) throw std::runtime_error("input too long");
+        line += c;
+    }
+#endif
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    return line;
 }
 
 int interrupted() { return status.load(); }
@@ -159,7 +237,7 @@ std::string readPrompt() {
 }
 
 bool approve(const std::string& preview) {
-    std::cerr << preview << "\nApprove once [yes/no]? " << std::flush;
+    std::cerr << terminalText(preview) << "\nApprove once [yes/no]? " << std::flush;
     if (!std::cerr) return false;
     std::string answer;
     char ch;
