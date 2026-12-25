@@ -434,7 +434,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 关联任务　[S03 / TERM-02 设计](design/v0.1.2.md)。
 
 - [x] **S03 / TERM-02 本地通过** `/tree` / `/fork <entryId>`，只读树和指定用户问题前的独立会话分叉。见[三平台验收与上游对照](design/v0.1.2.md#本地验收记录)。
-- [ ] **未开始** 同文件选支和 BranchSummaryEntry 生成，保留旧分支可读。
+- [ ] **开发中** 同文件选支和 BranchSummaryEntry 生成，保留旧分支可读。
 - [ ] **未开始** manual/auto compaction + CompactionEntry。
 - [ ] **未开始** token/context/cost state。
 - [ ] **未开始** 长 session 流式读取基础。

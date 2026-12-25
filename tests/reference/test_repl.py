@@ -80,6 +80,11 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
                 result = expect("> ")
                 check(expected.encode() in result and KEY.encode() not in result, result)
 
+            def active(entry_id):
+                send("/tree")
+                marked = [line.split()[1] for line in expect("> ").splitlines() if line.startswith(b"* ")]
+                check(marked == [entry_id.encode()], ("unexpected active entry", marked))
+
             issue("first turn", "alpha")
             issue("/model local/group/fast", "Model: local/group/fast")
             issue("/model missing", "Error")
@@ -111,7 +116,8 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
             target = turns[1]["id"]
             start = len(server.requests)
             issue("/tree", target)
-            issue("/tree extra", "Unknown")
+            issue("/tree extra", "Error")
+            issue("/tree extra --invalid", "Unknown")
             issue("/fork", "Unknown")
             issue("/fork missing", "Error")
             issue("/fork " + data[1]["id"], "Error")
@@ -128,6 +134,54 @@ def terminal(cli, server, root, env, color, commands=False, no_session=False):
                   history[0]["id"] != rows(snapshot)[0]["id"] and
                   target not in [row["id"] for row in history] and
                   "branched" in str(history[-1]), "wrong fork file")
+            # Move before the replacement, then grow a sibling in the same file.
+            before = child.read_bytes()
+            left = history[-1]["id"]
+            question = history[-2]
+            start = len(server.requests)
+            issue("/tree " + question["id"], "Selected")
+            active(question["parentId"])
+            check(child.read_bytes() == before and len(server.requests) == start, "navigation wrote history")
+            issue("sibling question", "right answer")
+            check("branched" not in str(server.requests[-1]) and len(users(server.requests[-1])) == 2,
+                  "wrong sibling history")
+            snapshot_right = child.read_bytes()
+            check(snapshot_right.startswith(before), "overwrote original branch")
+            right = rows(snapshot_right)[-1]["id"]
+            summarize = "/tree " + left + " --summarize"
+            issue(summarize, "Error")
+            active(right)
+            server.started.clear()
+            server.release.clear()
+            send(summarize)
+            check(server.started.wait(5), "no summary to cancel")
+            proc.send_signal(signal.SIGINT)
+            check(b"Cancelled" in expect("> "), "summary cancellation")
+            server.release.set()
+            active(right)
+            check(child.read_bytes() == snapshot_right, "failed summary changed file")
+            issue(summarize, "Summary saved")
+            summary_request = server.requests[-1]
+            check(not summary_request.get("tools") and len(users(summary_request)) == 1 and
+                  "right answer" in str(summary_request) and "sibling question" in str(summary_request) and
+                  "first turn" not in str(summary_request) and "replacement" not in str(summary_request),
+                  "summary request leaked other paths")
+            data = rows(child.read_bytes())
+            summary = data[-1]
+            check(len(data) == len(rows(snapshot_right)) + 1 and summary["type"] == "branch_summary" and
+                  summary["fromId"] == left == summary["parentId"] and not summary["fromHook"] and
+                  "brief note" in summary["summary"], "invalid branch summary")
+            issue("return", "after summary")
+            context = str(server.requests[-1]["messages"])
+            check("brief note" in context and "branched" in context and "right answer" not in context,
+                  "wrong context after summary")
+            check(rows(child.read_bytes())[-2]["parentId"] == summary["id"], "wrong summary parent")
+            issue("/tree " + right, "Selected")
+            issue("revisit", "after revisit")
+            context = str(server.requests[-1]["messages"])
+            check("right answer" in context and "brief note" not in context and "branched" not in context,
+                  "lost previous branch")
+            check(child.read_bytes().startswith(snapshot_right), "history changed after revisit")
             for cmd, answer in [("/clear", "epsilon"), ("/new", "zeta")]:
                 issue(cmd, "New session")
                 issue("fresh", answer)
@@ -179,7 +233,8 @@ def run(cli, server, base):
                                                    models=[{"id": "offline"}], apiKey="$PICPP_ABSENT")
         env.pop("PICPP_ABSENT", None)
         models.write_text(json.dumps(config))
-        server.script = ["alpha", "beta", "gamma", "delta", "branched", "epsilon", "zeta"]
+        server.script = ["alpha", "beta", "gamma", "delta", "branched", "right answer",
+                         "reject", "wait", "brief note", "after summary", "after revisit", "epsilon", "zeta"]
         terminal(cli, server, root, dict(env, TERM="dumb"), False, commands=True)
     check(not server.invalid, "invalid request")
 

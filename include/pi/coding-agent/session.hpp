@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -48,17 +49,33 @@ struct SessionTreeNode {
     std::optional<std::size_t> labelIndex;
 };
 
+struct BranchSummary {
+    std::string text;
+    nlohmann::json details;
+    bool fromHook = false;
+};
+
 struct SessionDocument {
     SessionHeader header;
     std::vector<SessionEntry> entries;
     std::vector<std::size_t> skippedLines; // one-based JSON syntax errors, inspection only
+    // Active entry index. Empty means before the first root. Parsing selects the last row.
+    std::optional<std::size_t> leaf;
     std::string dump() const;
-    // Root-to-entry indices in entries. Defaults to the last row, empty for an unknown id.
+    // Root-to-entry indices in entries. Defaults to the active leaf, empty for an unknown id.
     std::vector<std::size_t> branch(const std::optional<std::string>& id = std::nullopt) const;
+    // Chronological current path after its last shared ancestor with the target.
+    std::vector<std::size_t> abandoned(const std::string& targetId) const;
     // Preorder, roots in file order and siblings in stable timestamp order.
     std::vector<SessionTreeNode> tree() const;
     SessionContext context() const;
 };
+
+// Explicit, tool-free model call. Returns nullopt if no entries would be abandoned.
+// Serialize with store mutations. The caller chooses whether to apply the result.
+std::optional<BranchSummary> generateBranchSummary(
+    const SessionDocument& document, const std::string& targetId, const agent::AgentLoopConfig& config,
+    std::shared_ptr<ai::CancellationToken> cancellation = {});
 
 // Create an in-memory v3 header without touching the session directory.
 SessionHeader makeSessionHeader(const std::filesystem::path& workspace, const std::string& id);
@@ -83,6 +100,10 @@ class SessionStore {
     // Independent in-memory ancestry ending immediately before the given user entry.
     // The source is unchanged. Persist the result with saveAs if desired.
     SessionStore forkBefore(const std::string& entryId, const std::string& newId) const;
+    // Select before a user/custom message, otherwise at the target. Without a summary
+    // the cursor is transient until the next append. No existing entry is changed.
+    SessionContext navigate(const std::string& targetId,
+                            const std::optional<BranchSummary>& summary = std::nullopt);
     // Exclusive snapshot. A disk-backed source requires a different session id.
     SessionStore saveAs(const std::filesystem::path& file, const std::string& id) const;
     const std::filesystem::path& file() const noexcept { return file_; } // empty for memory

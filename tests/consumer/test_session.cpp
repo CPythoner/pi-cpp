@@ -358,4 +358,99 @@ TEST_CASE("fork before a user turn preserves the selected ancestry without modif
     CHECK_THROWS(source.forkBefore("00000001", "stale"));
     CHECK_THROWS(SessionStore::open(p.file, p.root).forkBefore("00000001", "damaged"));
 }
+
+TEST_CASE("navigation only appends at the active leaf, preserving sibling paths and the source prefix") {
+    Project p;
+    auto s = SessionStore::create(p.file, p.root, "nav");
+    const auto root = s.appendMessage(ai::UserMessage{"first", 1});
+    const auto shared = s.append({{"type", "session_info"}, {"name", "shared"}});
+    const auto a = s.appendMessage(ai::UserMessage{"left", 2});
+    const auto old = s.append({{"type", "session_info"}, {"name", "old"}});
+    const auto bytes = readFile(p.file);
+    CHECK_THROWS(s.navigate("missing"));
+    CHECK(s.navigate(old).messages.size() == 2);
+    CHECK(s.navigate(a).messages.size() == 1);
+    CHECK(s.document().branch().back() == 1);
+    CHECK(readFile(p.file) == bytes);
+    auto copy = s.saveAs(p.base / "other.jsonl", "copy");
+    CHECK(copy.document().branch() == s.document().branch());
+    const auto right = s.appendMessage(ai::UserMessage{"right", 3});
+    CHECK(s.document().entries.back().wire.at("parentId") == shared);
+    CHECK(s.document().abandoned(old) == std::vector<std::size_t>{4});
+    const auto ctx = s.navigate(old, BranchSummary{"explored right", {{"key", 1}}, true});
+    REQUIRE(ctx.messages.size() == 3);
+    CHECK(std::get<agent::BranchSummaryMessage>(ctx.messages.back()).summary == "explored right");
+    const auto summary = s.document().entries.back().wire;
+    CHECK(summary.at("parentId") == old);
+    CHECK(summary.at("fromId") == old);
+    CHECK(summary.at("fromHook") == true);
+    CHECK(summary.at("details").at("key") == 1);
+    CHECK(readFile(p.file).find(bytes) == 0);
+    CHECK(SessionStore::open(p.file, p.root).document().branch() == s.document().branch());
+    CHECK(s.navigate(right).messages.size() == 1);
+    CHECK(s.navigate(root).messages.empty());
+    CHECK_FALSE(s.document().leaf);
+    CHECK(s.document().branch().empty());
+    s.appendMessage(ai::UserMessage{"other root", 4});
+    CHECK(s.document().entries.back().wire.at("parentId").is_null());
+    CHECK(s.document().abandoned(root) == std::vector<std::size_t>{6});
+    s.navigate(root, BranchSummary{"fresh", {}, false});
+    CHECK(s.document().entries.back().wire.at("fromId") == "root");
+    CHECK(s.document().entries.back().wire.at("parentId").is_null());
+    CHECK(s.document().branch(old).size() == 4);
+    const auto before = readFile(p.file);
+    const auto leaf = s.document().leaf;
+    CHECK_THROWS(s.navigate(old, BranchSummary{"bad", {{"apiKey", "secret"}}, true}));
+    CHECK(s.document().leaf == leaf);
+    CHECK(readFile(p.file) == before);
+    p.put(before + "{}\n");
+    CHECK_THROWS(s.navigate(shared));
+    CHECK(s.document().leaf == leaf);
+}
+
+TEST_CASE("branch summary request uses only the abandoned branch and never invokes tools") {
+    Project p;
+    auto s = SessionStore::inMemory(p.root, "nav");
+    auto point = s.appendMessage(ai::UserMessage{"common", 1});
+    s.append({{"type", "branch_summary"}, {"summary", "prior"}, {"fromId", point},
+              {"details", {{"readFiles", {"a", "b"}}, {"modifiedFiles", {"a"}}}}});
+    s.appendMessage(ai::UserMessage{"abandoned", 2});
+    ai::AssistantMessage tool;
+    tool.content = {ai::ToolCall{"1", "edit", {{"path", "input.cpp"}, {"oldText", "private"}}, {}}};
+    s.appendMessage(tool);
+    s.append({{"type", "message"}, {"message", {{"role", "toolResult"}, {"timestamp", 3},
+              {"toolCallId", "1"}, {"toolName", "edit"}, {"isError", false},
+              {"content", Json::array({{{"type", "text"}, {"text", "private result"}}})}}}});
+    agent::AgentLoopConfig cfg;
+    int calls = 0;
+    cfg.streamFn = [&](const ai::Model&, const ai::Context& ctx, const ai::StreamOptions& opts) {
+        ++calls;
+        CHECK(ctx.tools.empty());
+        CHECK(opts.maxTokens == 2048);
+        const auto text = Json(ctx.messages).dump();
+        CHECK(text.find("prior") != std::string::npos);
+        CHECK(text.find("abandoned") != std::string::npos);
+        CHECK(text.find("common") == std::string::npos);
+        CHECK(text.find("private") == std::string::npos);
+        CHECK(text.find("edit") != std::string::npos);
+        ai::AssistantMessageEventStream stream;
+        ai::AssistantMessage reply;
+        reply.content = {ai::TextContent{"notes", {}}};
+        stream.push(ai::EvDone{ai::StopReason::Stop, reply});
+        return stream;
+    };
+    auto result = generateBranchSummary(s.document(), point, cfg);
+    REQUIRE(result);
+    CHECK(result->text.find("notes") != std::string::npos);
+    CHECK(result->details.at("readFiles") == Json::array({"b"}));
+    CHECK(result->details.at("modifiedFiles") == Json::array({"a", "input.cpp"}));
+    auto cancel = std::make_shared<ai::CancellationToken>();
+    cancel->request();
+    CHECK_THROWS(generateBranchSummary(s.document(), point, cfg, cancel));
+    cfg.model.contextWindow = 4;
+    CHECK_THROWS(generateBranchSummary(s.document(), point, cfg));
+    CHECK(calls == 1);
+    CHECK(s.document().entries.size() == 5);
+    CHECK_FALSE(generateBranchSummary(s.document(), s.document().entries.back().wire.at("id"), cfg));
+}
 } // namespace

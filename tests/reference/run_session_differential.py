@@ -105,6 +105,26 @@ def main():
                     del msg["extra"]
             if result != pi:
                 raise RuntimeError(f"{Path(path).name}: C++ {result!r} != pi {pi!r}")
+        # Use identical source bytes for each manager and each navigation target.
+        rows = [json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()]
+        rows[0]["cwd"] = str(cwd)
+        del rows[1]["message"]["extra"]  # projected by C++ as above
+        source = "".join(json.dumps(row) + "\n" for row in rows).encode()
+        tasks = []
+        for i in (1, 5, 7, 8, 10):
+            path = cwd / f"navigate-{i}.jsonl"
+            path.write_bytes(source)
+            tasks.append(dict(file=str(path), target=rows[i]["id"]))
+        reference = run([*ts, "navigate"], tasks)
+        for task in tasks:
+            Path(task["file"]).write_bytes(source)
+        observed = run([cpp, "navigate"], tasks)
+        if len(observed) != len(tasks) or observed != reference:
+            raise RuntimeError(f"navigation differs: {observed!r} != {reference!r}")
+        for task in tasks:
+            if not Path(task["file"]).read_bytes().startswith(source):
+                raise RuntimeError("navigation rewrote original bytes")
+        print(f"PASS navigation: {len(tasks)} abandoned paths, summary rows and contexts")
         print(f"PASS session: {len(files)} wire cases, {len(files) - 1} contexts and trees")
 
 

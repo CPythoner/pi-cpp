@@ -134,10 +134,11 @@ std::string preview(const std::string& value) {
 
 void showTree(const SessionDocument& doc) {
     if (doc.entries.empty()) writeLine("Empty session.");
+    if (!doc.leaf && !doc.entries.empty()) writeLine("* Before root");
     for (const auto& node : doc.tree()) {
         const auto& entry = doc.entries[node.index];
         const auto& row = entry.wire;
-        std::string line = node.index + 1 == doc.entries.size() ? "* " : "  ";
+        std::string line = node.index == doc.leaf ? "* " : "  ";
         line += std::string(std::min<std::size_t>(node.depth, 12) * 2, ' ');
         if (node.depth > 12) line += "[" + std::to_string(node.depth) + "] ";
         const auto& id = row.at("id").get_ref<const std::string&>();
@@ -238,7 +239,36 @@ int runSession(const Options& options) {
 
     auto command = [&](const ReplInput& line) {
         using Kind = ReplInput::Kind;
-        if (line.kind == Kind::Tree || line.kind == Kind::Fork) {
+        if (line.kind == Kind::Navigate || line.kind == Kind::Summarize) {
+            if (!store) throw std::runtime_error("session commands disabled by --no-session");
+            std::optional<BranchSummary> summary;
+            if (line.kind == Kind::Summarize) {
+                auto cancel = std::make_shared<ai::CancellationToken>();
+                auto task = std::async(std::launch::async, [&] {
+                    return generateBranchSummary(store->document(), line.text, cfg, cancel);
+                });
+                while (task.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready) {
+                    if (interrupted()) {
+                        cancel->request();
+                        break;
+                    }
+                }
+                task.wait();
+                if (consumeCancel()) return writeLine("Cancelled");
+                if (interrupted()) return;
+                summary = task.get();
+            }
+            agent::AgentOptions history;
+            history.initialMessages = store->navigate(line.text, summary).messages;
+            const auto count = history.initialMessages.size();
+            runtime = makeAgent(cfg, std::move(history));
+            saved = count;
+            if (summary)
+                writeLine(store->file().empty() ? "Summary saved in memory. Selected branch."
+                                                : "Summary saved. Selected branch.");
+            else
+                writeLine("Selected branch.");
+        } else if (line.kind == Kind::Tree || line.kind == Kind::Fork) {
             if (!store) throw std::runtime_error("session commands disabled by --no-session");
             if (line.kind == Kind::Tree) return showTree(store->document());
             if (store->file().empty()) throw std::runtime_error("use /save before /fork");

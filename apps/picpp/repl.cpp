@@ -40,6 +40,12 @@ std::optional<ReplInput> Repl::next() const {
         if (cmd == "/model") return ReplInput{Kind::Model, std::move(arg)};
         if (cmd == "/save") return ReplInput{Kind::Save, std::move(arg)};
         if (cmd == "/fork" && !arg.empty()) return ReplInput{Kind::Fork, std::move(arg)};
+        if (cmd == "/tree" && !arg.empty() && arg != "--summarize") {
+            const auto split = arg.find_first_of(" \t");
+            if (split == std::string::npos) return ReplInput{Kind::Navigate, std::move(arg)};
+            if (arg.substr(arg.find_first_not_of(" \t", split)) == "--summarize")
+                return ReplInput{Kind::Summarize, arg.substr(0, split)};
+        }
         if (arg.empty()) {
             if (cmd == "/tree") return ReplInput{Kind::Tree, {}};
             if (cmd == "/exit") return {};
@@ -49,6 +55,8 @@ std::optional<ReplInput> Repl::next() const {
                           "/new, /clear  Start fresh in memory; unsaved history is discarded\n"
                           "/save [FILE]  Save and keep appending; never overwrite a file\n"
                           "/tree         List entry IDs and labels (* marks the current leaf)\n"
+                          "/tree ID      Switch in this session (before user/custom, otherwise at ID)\n"
+                          "/tree ID --summarize  Send the abandoned branch to this model and save a summary\n"
                           "/fork ID      Start a new file before a saved user message\n"
                           "/exit         Quit\nCtrl+C        Cancel current turn");
                 continue;

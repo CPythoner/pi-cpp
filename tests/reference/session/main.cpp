@@ -27,6 +27,23 @@ int main(int argc, char** argv) {
     }
     Json files;
     std::cin >> files;
+    if (argc == 2 && std::string(argv[1]) == "navigate") {
+        for (const auto& item : files) {
+            auto store = SessionStore::open(item.at("file").get<std::string>(), ".");
+            const auto target = item.at("target").get<std::string>();
+            const auto& doc = store.document();
+            Json lost = Json::array();
+            for (auto i : doc.abandoned(target)) lost.push_back(doc.entries[i].wire.at("id"));
+            auto ctx = store.navigate(target, BranchSummary{"notes", {{"source", "test"}}, false});
+            auto summary = doc.entries.back().wire;
+            summary.erase("id");
+            summary.erase("timestamp");
+            Json messages = sessionToLlm(ctx.messages);
+            messages.back()["timestamp"] = 0;
+            std::cout << Json{{"lost", lost}, {"summary", summary}, {"messages", messages}}.dump() << '\n';
+        }
+        return 0;
+    }
     for (const auto& file : files) {
         std::ifstream input(file.get<std::string>(), std::ios::binary);
         auto doc = parseSession({std::istreambuf_iterator<char>(input), {}});

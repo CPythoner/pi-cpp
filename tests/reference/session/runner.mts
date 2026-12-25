@@ -9,7 +9,22 @@ const { SessionManager, parseSessionEntries, loadEntriesFromFile, buildSessionCo
     await load("session-manager.ts");
 const { convertToLlm } = await load("messages.ts");
 
-const files: string[] = JSON.parse(readFileSync(0, "utf8"));
+const inputs = JSON.parse(readFileSync(0, "utf8"));
+if (process.argv[3] === "navigate") {
+    const { collectEntriesForBranchSummary } = await load("compaction/branch-summarization.ts");
+    for (const { file, target } of inputs) {
+        const manager = SessionManager.open(file);
+        const { entries } = collectEntriesForBranchSummary(manager, manager.getLeafId(), target);
+        const selected = manager.getEntry(target);
+        const before = selected.type === "custom_message" || selected.message?.role === "user";
+        const leaf = manager.branchWithSummary(before ? selected.parentId : target, "notes", { source: "test" }, false);
+        const { id, timestamp, ...summary } = manager.getEntry(leaf);
+        const messages = convertToLlm(manager.buildSessionContext().messages);
+        messages.at(-1).timestamp = 0;
+        console.log(JSON.stringify({ lost: entries.map(row => row.id), summary, messages }));
+    }
+}
+const files: string[] = process.argv[3] === "navigate" ? [] : inputs;
 if (process.argv[3] === "exchange") {
     // Open a C++ log in a real pi manager. Also flush a separate pi log.
     const cwd = process.cwd();

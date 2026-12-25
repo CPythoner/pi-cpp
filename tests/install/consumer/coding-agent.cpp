@@ -41,6 +41,8 @@ int main(int argc, char** argv) {
     if (tree.size() != state.messages.size() + 1 || tree.size() < 2) return 1;
     const auto id = found->document().entries[tree[1].index].wire.at("id").get<std::string>();
     if (!found->forkBefore(id, "child").document().context().messages.empty()) return 1;
+    auto branch = *found;
+    if (branch.document().abandoned(id).empty() || !branch.navigate(id).messages.empty()) return 1;
     auto history = found->document().context();
     const auto& reply = std::get<ai::AssistantMessage>(history.messages.back());
     std::cout << std::get<ai::TextContent>(reply.content.at(0)).text << '\n';

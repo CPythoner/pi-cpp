@@ -248,6 +248,7 @@ SessionDocument parseSession(const std::string& jsonl) {
                 require(!id.empty() && ids.insert(id).second);
                 auto kind = validatePayload(row);
                 doc.entries.push_back({kind, std::move(row), ms});
+                doc.leaf = doc.entries.size() - 1;
             }
         } catch (const std::exception&) {
             throw std::runtime_error(std::string(doc.header.wire.is_null() ? "expected v3 session header"
@@ -386,6 +387,7 @@ SessionStore SessionStore::saveAs(const fs::path& file, const std::string& id) c
         bytes += entry.wire.dump() + "\n";
     }
     SessionStore copy(location(file), std::move(bytes));
+    copy.document_.leaf = document_.leaf;
     detail::writeSessionFile(copy.file_, {}, copy.bytes_);
     return copy;
 }
@@ -437,6 +439,40 @@ std::optional<SessionStore> SessionStore::find(const fs::path& directory, const 
     return store;
 }
 
+SessionContext SessionStore::navigate(const std::string& targetId,
+                                      const std::optional<BranchSummary>& summary) {
+    auto path = document_.branch(targetId);
+    if (path.empty()) throw std::runtime_error("unknown entry id");
+    const auto previous = document_.leaf;
+    if (previous == path.back()) return document_.context();
+    if (!file_.empty() && detail::readSessionFile(file_) != bytes_)
+        throw std::runtime_error("session changed");
+    const auto& target = document_.entries[path.back()];
+    if (target.kind == Kind::CustomMessage ||
+        (target.kind == Kind::Message && target.wire.at("message").at("role") == "user"))
+        path.pop_back();
+    document_.leaf = path.empty() ? std::optional<std::size_t>{} : path.back();
+    try {
+        // Project the selected path before committing anything to disk.
+        auto context = document_.context();
+        if (summary) {
+            if (summary->text.empty()) throw std::runtime_error("empty branch summary");
+            const auto from = path.empty() ? Json("root") : document_.entries[path.back()].wire.at("id");
+            Json row{{"type", "branch_summary"}, {"fromId", from}, {"summary", summary->text},
+                     {"fromHook", summary->fromHook}};
+            if (!summary->details.is_null()) row["details"] = summary->details;
+            context.messages.emplace_back(agent::BranchSummaryMessage{summary->text, 0});
+            append(std::move(row));
+            std::get<agent::BranchSummaryMessage>(context.messages.back()).timestamp =
+                document_.entries.back().timestampMillis;
+        }
+        return context;
+    } catch (...) {
+        document_.leaf = previous;
+        throw;
+    }
+}
+
 std::string SessionStore::append(Json payload) {
     require(!bytes_.empty());
     if (!document_.skippedLines.empty()) throw std::runtime_error("cannot append to damaged session");
@@ -453,7 +489,7 @@ std::string SessionStore::append(Json payload) {
     auto& entries = document_.entries;
     auto id = newId(entries);
     payload["id"] = id;
-    payload["parentId"] = entries.empty() ? Json(nullptr) : entries.back().wire.at("id");
+    payload["parentId"] = document_.leaf ? entries.at(*document_.leaf).wire.at("id") : Json(nullptr);
     payload["timestamp"] = now();
     const auto ms = timestamp(payload);
     auto suffix = payload.dump() + "\n";
@@ -464,6 +500,7 @@ std::string SessionStore::append(Json payload) {
         throw std::runtime_error("session exceeds 32 MiB");
     bytes_ += suffix;
     entries.push_back({kind, std::move(payload), ms});
+    document_.leaf = entries.size() - 1;
     return id;
 }
 
