@@ -109,7 +109,10 @@ int BashProcess::run(const std::string& command,
     if (child < 0) throw Error("Cannot start Bash");
     if (child == 0) {
         // Only async-signal-safe calls until exec. No host environment or stdin.
-        if (::setpgid(0, 0) != 0 || ::fchdir(dir) != 0 || ::dup2(nullInput.value, 0) < 0 ||
+        // The parent also sets the group. On macOS the racing call can fail
+        // even after the parent has made us the group leader.
+        if (::setpgid(0, 0) != 0 && ::getpgrp() != ::getpid()) ::_exit(126);
+        if (::fchdir(dir) != 0 || ::dup2(nullInput.value, 0) < 0 ||
             ::dup2(output.value, 1) < 0 || ::dup2(output.value, 2) < 0)
             ::_exit(126);
         closeOtherDescriptors(maximum);
