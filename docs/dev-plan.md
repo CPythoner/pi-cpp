@@ -450,9 +450,9 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 关联任务　[M01 设计与验收](design/v0.1.3.md)。
 
 - [x] **M01 本地通过** Anthropic Messages SSE / thinking/signature / usage/stop reason。见[首批验收](design/v0.1.3.md#首批验收)。
-- [ ] **未开始** model metadata 以 pi `v0.80.0` 为第一来源。
-- [ ] **未开始** Tau catalog 只参考组织方式，不定义 canonical metadata。
-- [ ] **未开始** user catalog override。
+- [ ] **开发中** model metadata 以 pi `v0.80.0` 为第一来源。
+- [ ] **开发中** Tau catalog 只参考组织方式，不定义 canonical metadata。
+- [ ] **开发中** user catalog override。
 - [ ] **未开始** runtime model switch + model_change entry。
 - [ ] **未开始** provider compat flags 数据驱动。
 

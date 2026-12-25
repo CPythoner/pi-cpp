@@ -116,6 +116,8 @@ set_tests_properties(test_workspace_replay PROPERTIES TIMEOUT 30)
 picpp_add_sdk_consumer_test(test_system_prompt
     "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_system_prompt.cpp" pi::coding-agent)
 
+picpp_add_sdk_consumer_test(test_model_catalog
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_model_catalog.cpp" pi::coding-agent)
 picpp_add_sdk_consumer_test(test_model_config
     "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_model_config.cpp" pi::coding-agent)
 

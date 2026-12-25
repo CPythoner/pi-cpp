@@ -28,6 +28,7 @@ for tool in read mutation bash prompt config session; do
     python3 "tests/reference/run_${tool}_differential.py" \
         --pi-root "$pi_root" --cpp-runner "build/sdk-consumers/${tool}_consumer"
 done
+python3 tests/reference/run_catalog_differential.py --pi-root "$pi_root" --cpp-runner build/sdk-consumers/config_consumer
 python3 tests/reference/run_print_differential.py --pi-root "$pi_root" --cpp-runner build/release/picpp
 
 cmake --build --preset release --parallel "$jobs" --target anthropic_consumer

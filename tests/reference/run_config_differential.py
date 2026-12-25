@@ -30,6 +30,23 @@ def scenarios():
         settings = {"defaultProvider": "picpp-fixture", "defaultModel": "two" if cli else "group/one"}
         yield doc, settings, ["picpp-fixture", "group/one"] if cli else [], False
 
+    for name, model_id in [("anthropic", "claude-3-5-haiku-20241022"),
+                           ("deepseek", "deepseek-v4-flash"),
+                           ("openrouter", "ai21/jamba-large-1.7")]:
+        for endpoint, custom in itertools.product((False, True), repeat=2):
+            override = {"name": "本地模型", "reasoning": False, "input": ["text"],
+                        "contextWindow": 8192, "maxTokens": 128, "cost": {"output": 0, "cacheRead": 0.2}}
+            provider = {"apiKey": "$P02_FIXTURE", "modelOverrides": {model_id: override if custom else {}}}
+            if endpoint:
+                provider["baseUrl"] = "https://fixture.invalid/v1"
+            yield {"providers": {name: provider}}, {"defaultProvider": name, "defaultModel": model_id}, [], False
+    # An explicitly defined custom model replaces even a same-key override.
+    model_id = "deepseek-v4-flash"
+    provider = {"baseUrl": "https://fixture.invalid", "api": "openai-completions",
+                "apiKey": "$P02_FIXTURE", "modelOverrides": {model_id: {"maxTokens": 7}},
+                "models": [{"id": model_id, "name": "custom"}]}
+    yield {"providers": {"deepseek": provider}}, {}, ["deepseek", model_id], False
+
     for invalid in ("endpoint", "api", "contextWindow", "maxTokens"):
         provider = {"baseUrl": "https://test.invalid", "api": "openai-completions",
                     "apiKey": "${P02_FIXTURE}", "models": [{"id": "one"}]}

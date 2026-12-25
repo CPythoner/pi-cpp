@@ -179,4 +179,59 @@ TEST_CASE("API key is resolved per request and bound to the selected target") {
     CHECK(state.errorMessage->find("API key") != std::string::npos);
     CHECK(Json(state.messages).dump().find("synthetic-") == std::string::npos);
 }
+
+TEST_CASE("built-in overrides inherit model identity, merge pricing and stay local") {
+    Fixture f;
+    const auto id = "claude-3-5-haiku-20241022";
+    Json provider = {{"apiKey", "$PICPP_P02_TEST_7A5790A"},
+                     {"modelOverrides", {{id, Json::object()}}}};
+    auto load = [&] {
+        f.write("models.json", Json{{"providers", {{"anthropic", provider}}}}.dump());
+        return loadModelConfig(f.dir);
+    };
+    auto cfg = load();
+    CHECK(cfg.model.api == "anthropic-messages");
+    CHECK(cfg.model.baseUrl == "https://api.anthropic.com");
+    CHECK(cfg.model.maxTokens == 8192);
+    CHECK(cfg.model.input.size() == 2);
+    CHECK_THROWS(loadModelConfig(f.dir, ModelSelection{"anthropic", "claude-3-5-haiku-latest"}));
+    provider["baseUrl"] = "http://127.0.0.1:8123";
+    provider["modelOverrides"][id] = {{"cost", {{"input", 0}, {"cacheWrite", 2.5}}},
+                                      {"maxTokens", 7}, {"input", {"text"}}, {"reasoning", true}};
+    const auto changed = load().model;
+    CHECK(changed.baseUrl == "http://127.0.0.1:8123");
+    CHECK(changed.cost.input == 0);
+    CHECK(changed.cost.output == 4);
+    CHECK(changed.cost.cacheWrite == 2.5);
+    CHECK(changed.input.size() == 1);
+    CHECK(changed.reasoning);
+    CHECK(changed.maxTokens == 7);
+    provider["modelOverrides"][id] = Json::object();
+    CHECK(load().model.cost.input == 0.8);
+    provider["models"] = Json::array({Json{{"id", id}, {"api", "openai-completions"}}});
+    CHECK(load().model.api == "openai-completions");
+    CHECK(load().model.cost.output == 0);
+    CHECK(load().model.maxTokens == 16384);
+}
+
+TEST_CASE("invalid built-in selections fail before any credential is read") {
+    Fixture f;
+    std::string provider = "deepseek", id = "deepseek-v4-flash";
+    Json value = Json::object();
+    SUBCASE("unsupported protocol") { provider = "openai"; id = "gpt-4"; }
+    SUBCASE("unknown id") { id = "missing"; }
+    SUBCASE("unknown provider") { provider = "unknown"; }
+    SUBCASE("bad cost") { value["cost"] = {{"cacheRead", -1}}; }
+    SUBCASE("invalid maxTokens") { value["maxTokens"] = 0; }
+    SUBCASE("redirect model") { value["baseUrl"] = "https://elsewhere.invalid"; }
+    SUBCASE("change protocol") { value["api"] = "openai-completions"; }
+    SUBCASE("unknown option") { value["headers"] = Json::object(); }
+    SUBCASE("bad shape") { value = nullptr; }
+    Json def = {{"apiKey", "$PICPP_P02_TEST_7A5790A"}, {"modelOverrides", {{id, value}}}};
+    SUBCASE("untrusted endpoint") { def["baseUrl"] = "http://elsewhere.invalid"; }
+    SUBCASE("missing key") { def.erase("apiKey"); }
+    SUBCASE("empty") { def["modelOverrides"] = Json::object(); }
+    f.write("models.json", Json{{"providers", {{provider, def}}}}.dump());
+    CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+}
 } // namespace

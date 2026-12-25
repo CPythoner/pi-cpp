@@ -50,12 +50,13 @@ def exercise(runner, server, work):
     provider = {"api": "openai-completions", "baseUrl": base + "/wrong", "apiKey": "$PI_TEST_KEY",
                 "models": [{"id": "default"}, {"id": "override"}]}
     (work / "settings.json").write_text(json.dumps({"defaultProvider": "local", "defaultModel": "default"}))
+    credentials = dict(os.environ, PI_TEST_KEY=KEY, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
     for path, expected in [("ok", ""), ("reject", "HTTP 401"), ("redirect", "HTTP 307"),
                            ("malformed", "Failed to parse"), ("finish", "unknown finish reason"),
                            ("missing", "API key"), ("unknown", "model")]:
         provider["models"][1]["baseUrl"] = f"{base}/{path}/"
         (work / "models.json").write_text(json.dumps({"providers": {"local": provider}}))
-        env = dict(os.environ, PI_TEST_KEY=KEY, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
+        env = credentials.copy()
         if path == "missing":
             del env["PI_TEST_KEY"]
         server.requests.clear()
@@ -85,7 +86,19 @@ def exercise(runner, server, work):
         check(route == f"/{path}/chat/completions", "wrong endpoint")
         check(auth == "Bearer " + KEY, "wrong authorization")
         check(KEY.encode() not in body and json.loads(body)["model"] == "override", "bad request body")
-    print("PASS config HTTP: 7 loopback cases")
+    model_id = "ai21/jamba-large-1.7"
+    provider = {"apiKey": "$PI_TEST_KEY", "baseUrl": base + "/catalog",
+                "modelOverrides": {model_id: {}}}
+    (work / "models.json").write_text(json.dumps({"providers": {"openrouter": provider}}))
+    server.requests.clear()
+    result = subprocess.run([runner, "request", "openrouter", model_id], cwd=work, env=credentials,
+                            timeout=15, capture_output=True, check=True)
+    check(len(server.requests) == 1 and not json.loads(result.stdout)["error"], "catalog request")
+    route, auth, body = server.requests[0]
+    check(route == "/catalog/chat/completions" and auth == "Bearer " + KEY, "catalog provider")
+    check(json.loads(body)["model"] == model_id and KEY.encode() not in body, "literal id")
+    check(KEY.encode() not in (work / "request.jsonl").read_bytes(), "catalog credential in session")
+    print("PASS config HTTP: 8 loopback cases")
 
 
 def main():

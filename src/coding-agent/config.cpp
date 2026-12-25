@@ -1,3 +1,4 @@
+#include <pi/coding-agent/model_catalog.hpp>
 #include <pi/coding-agent/config.hpp>
 #include <pi/ai/anthropic_messages.hpp>
 #include <pi/ai/openai_compatible.hpp>
@@ -133,6 +134,40 @@ struct Entry {
 using Key = std::pair<std::string, std::string>;
 using Catalog = std::map<Key, Entry>;
 
+void applyMetadata(ai::Model& model, const Json& def, bool partialCost) {
+    model.name = text(def, "name", model.name);
+    model.contextWindow = limit(def, "contextWindow", model.contextWindow);
+    model.maxTokens = limit(def, "maxTokens", model.maxTokens);
+    if (def.contains("cost")) {
+        const auto& cost = def.at("cost");
+        fields(cost, {"input", "output", "cacheRead", "cacheWrite"});
+        auto update = [&](const char* key, double& current) {
+            if (!partialCost || cost.contains(key)) current = price(cost, key);
+        };
+        update("input", model.cost.input);
+        update("output", model.cost.output);
+        update("cacheRead", model.cost.cacheRead);
+        update("cacheWrite", model.cost.cacheWrite);
+    }
+    if (def.contains("reasoning")) {
+        if (!def.at("reasoning").is_boolean()) throw Invalid("Invalid reasoning flag");
+        model.reasoning = def.at("reasoning").get<bool>();
+    }
+    if (def.contains("input")) {
+        const auto& input = def.at("input");
+        if (!input.is_array() || input.empty()) throw Invalid("Invalid model input");
+        model.input.clear();
+        for (const auto& kind : input) {
+            if (kind == "text")
+                model.input.push_back(ai::ModelInput::Text);
+            else if (kind == "image")
+                model.input.push_back(ai::ModelInput::Image);
+            else
+                throw Invalid("Invalid model input");
+        }
+    }
+}
+
 Catalog parseCatalog(const Json& doc) {
     fields(doc, {"providers"});
     if (!doc.contains("providers") || !doc.at("providers").is_object())
@@ -140,57 +175,61 @@ Catalog parseCatalog(const Json& doc) {
     Catalog entries;
     for (const auto& item : doc.at("providers").items()) {
         const auto& provider = item.value();
-        fields(provider, {"name", "baseUrl", "api", "apiKey", "models"});
+        fields(provider, {"name", "baseUrl", "api", "apiKey", "models", "modelOverrides"});
         const auto url = text(provider, "baseUrl");
-        validateEndpoint(url);
+        if (!url.empty()) validateEndpoint(url);
         const auto api = text(provider, "api");
         const auto variable = variableName(text(provider, "apiKey"));
         if (item.key().empty() || std::any_of(item.key().begin(), item.key().end(),
-                [](unsigned char c) { return c <= 32 || c == 127; }) ||
-            !provider.contains("models") || !provider.at("models").is_array() ||
-            provider.at("models").empty())
+                [](unsigned char c) { return c <= 32 || c == 127; }))
+            throw Invalid("Invalid provider name");
+
+        auto bind = [&](ai::Model model) {
+            validateEndpoint(model.baseUrl);
+            if (model.api != "openai-completions" && model.api != "anthropic-messages")
+                throw Invalid("Unsupported model API");
+            const Key key{model.provider, model.id};
+            entries.insert_or_assign(key, Entry{std::move(model), variable});
+        };
+
+        // Import only explicitly named models. Never attach a provider's
+        // environment variable to the whole upstream catalog.
+        if (provider.contains("modelOverrides")) {
+            const auto& overrides = provider.at("modelOverrides");
+            if (!overrides.is_object() || overrides.empty()) throw Invalid("Expected model overrides");
+            for (const auto& overrideItem : overrides.items()) {
+                const auto* entry = findBuiltinModel(item.key(), overrideItem.key());
+                if (!entry) throw Invalid("Unknown built-in model");
+                const auto& def = overrideItem.value();
+                fields(def, {"name", "reasoning", "input", "contextWindow", "maxTokens", "cost"});
+                auto model = entry->model;
+                if (!url.empty()) model.baseUrl = url;
+                applyMetadata(model, def, true);
+                bind(std::move(model));
+            }
+        } else if (!provider.contains("models")) {
             throw Invalid("Expected provider with models");
-        for (const auto& def : provider.at("models")) {
+        }
+        if (!provider.contains("models")) continue;
+        const auto& models = provider.at("models");
+        if (!models.is_array() || models.empty() || url.empty())
+            throw Invalid("Expected custom models and provider baseUrl");
+        std::set<std::string> customIds;
+        for (const auto& def : models) {
             fields(def,
                    {"id", "name", "baseUrl", "api", "reasoning", "input", "contextWindow", "maxTokens", "cost"});
             ai::Model model;
             model.provider = item.key();
             model.id = text(def, "id");
             if (model.id.empty()) throw Invalid("Missing model id");
-            model.name = text(def, "name", model.id);
+            if (!customIds.insert(model.id).second) throw Invalid("Duplicate model id for provider");
+            model.name = model.id;
             model.baseUrl = text(def, "baseUrl", url);
-            validateEndpoint(model.baseUrl);
             model.api = text(def, "api", api);
-            if (model.api != "openai-completions" && model.api != "anthropic-messages")
-                throw Invalid("Unsupported model API");
-            model.contextWindow = limit(def, "contextWindow", 128000);
-            model.maxTokens = limit(def, "maxTokens", 16384);
-            if (def.contains("cost")) {
-                const auto& cost = def.at("cost");
-                fields(cost, {"input", "output", "cacheRead", "cacheWrite"});
-                model.cost = {price(cost, "input"), price(cost, "output"),
-                              price(cost, "cacheRead"), price(cost, "cacheWrite")};
-            }
-            if (def.contains("reasoning")) {
-                if (!def.at("reasoning").is_boolean()) throw Invalid("Invalid reasoning flag");
-                model.reasoning = def.at("reasoning").get<bool>();
-            }
-            if (def.contains("input")) {
-                const auto& input = def.at("input");
-                if (!input.is_array() || input.empty()) throw Invalid("Invalid model input");
-                model.input.clear();
-                for (const auto& kind : input) {
-                    if (kind == "text")
-                        model.input.push_back(ai::ModelInput::Text);
-                    else if (kind == "image")
-                        model.input.push_back(ai::ModelInput::Image);
-                    else
-                        throw Invalid("Invalid model input");
-                }
-            }
-            const Key key{model.provider, model.id};
-            if (!entries.emplace(key, Entry{std::move(model), variable}).second)
-                throw Invalid("Duplicate model id for provider");
+            model.contextWindow = 128000;
+            model.maxTokens = 16384;
+            applyMetadata(model, def, false);
+            bind(std::move(model));
         }
     }
     if (entries.empty()) throw Invalid("Empty model catalog");

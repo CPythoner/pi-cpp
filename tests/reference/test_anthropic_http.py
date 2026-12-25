@@ -168,6 +168,19 @@ def exercise(cpp, cli, server, tmp, pi):
         result = ask("bad")
         check(result.returncode and len(server.requests) == 1, ("error or unintended retry", failed))
         check(KEY.encode() not in result.stderr + result.stdout + session.read_bytes(), "provider detail leak")
+    model_id = "claude-3-5-haiku-20241022"
+    provider = {"apiKey": "$PICPP_PRINT_KEY", "baseUrl": base,
+                "modelOverrides": {model_id: {"maxTokens": 321}}}
+    config.write_text(json.dumps({"providers": {"anthropic": provider}}))
+    server.requests, server.script = [], [reply(text="catalog")]
+    proc = subprocess.run([cli, "--model", "anthropic/" + model_id, "-p", "test"], env=env, cwd=root,
+                          input=b"", capture_output=True, timeout=12)
+    check(proc.returncode == 0 and proc.stdout.strip() == b"catalog", "built-in selection")
+    check(len(server.requests) == 1, "unexpected catalog request count")
+    path, headers, body = server.requests[0]
+    check(path == "/v1/messages" and headers["x-api-key"] == KEY, "built-in credential binding")
+    check(body["model"] == model_id and body["max_tokens"] == 321, "override not applied")
+    print("PASS Anthropic CLI built-in model override")
     print("PASS Anthropic SDK, CLI tool result, signature restore, errors and redirect refusal")
 
 
