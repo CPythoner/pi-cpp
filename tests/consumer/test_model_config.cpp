@@ -1,4 +1,5 @@
 #include <pi/coding-agent/config.hpp>
+#include <pi/coding-agent/model_catalog.hpp>
 #include <pi/coding-agent/coding_agent.hpp>
 #include <doctest/doctest.h>
 
@@ -179,4 +180,141 @@ TEST_CASE("API key is resolved per request and bound to the selected target") {
     CHECK(state.errorMessage->find("API key") != std::string::npos);
     CHECK(Json(state.messages).dump().find("synthetic-") == std::string::npos);
 }
+
+TEST_CASE("built-in overrides inherit model identity, merge pricing and stay local") {
+    Fixture f;
+    const auto id = "claude-3-5-haiku-20241022";
+    Json provider = {{"apiKey", "$PICPP_P02_TEST_7A5790A"},
+                     {"modelOverrides", {{id, Json::object()}}}};
+    auto load = [&] {
+        f.write("models.json", Json{{"providers", {{"anthropic", provider}}}}.dump());
+        return loadModelConfig(f.dir);
+    };
+    auto cfg = load();
+    CHECK(cfg.model.api == "anthropic-messages");
+    CHECK(cfg.model.baseUrl == "https://api.anthropic.com");
+    CHECK(cfg.model.maxTokens == 8192);
+    CHECK(cfg.model.input.size() == 2);
+    CHECK_THROWS(loadModelConfig(f.dir, ModelSelection{"anthropic", "claude-3-5-haiku-latest"}));
+    provider["baseUrl"] = "http://127.0.0.1:8123";
+    provider["modelOverrides"][id] = {{"cost", {{"input", 0}, {"cacheWrite", 2.5}}},
+                                      {"maxTokens", 7}, {"input", {"text"}}, {"reasoning", true}};
+    const auto changed = load().model;
+    CHECK(changed.baseUrl == "http://127.0.0.1:8123");
+    CHECK(changed.cost.input == 0);
+    CHECK(changed.cost.output == 4);
+    CHECK(changed.cost.cacheWrite == 2.5);
+    CHECK(changed.input.size() == 1);
+    CHECK(changed.reasoning);
+    CHECK(changed.maxTokens == 7);
+    provider["modelOverrides"][id] = Json::object();
+    CHECK(load().model.cost.input == 0.8);
+    provider["models"] = Json::array({Json{{"id", id}, {"api", "openai-completions"}}});
+    CHECK(load().model.api == "openai-completions");
+    CHECK(load().model.cost.output == 0);
+    CHECK(load().model.maxTokens == 16384);
+}
+
+TEST_CASE("invalid built-in selections fail before any credential is read") {
+    Fixture f;
+    std::string provider = "deepseek", id = "deepseek-v4-flash";
+    Json value = Json::object();
+    SUBCASE("unsupported protocol") { provider = "openai"; id = "gpt-4"; }
+    SUBCASE("unknown id") { id = "missing"; }
+    SUBCASE("unknown provider") { provider = "unknown"; }
+    SUBCASE("bad cost") { value["cost"] = {{"cacheRead", -1}}; }
+    SUBCASE("invalid maxTokens") { value["maxTokens"] = 0; }
+    SUBCASE("redirect model") { value["baseUrl"] = "https://elsewhere.invalid"; }
+    SUBCASE("change protocol") { value["api"] = "openai-completions"; }
+    SUBCASE("unknown option") { value["headers"] = Json::object(); }
+    SUBCASE("bad shape") { value = nullptr; }
+    Json def = {{"apiKey", "$PICPP_P02_TEST_7A5790A"}, {"modelOverrides", {{id, value}}}};
+    SUBCASE("untrusted endpoint") { def["baseUrl"] = "http://elsewhere.invalid"; }
+    SUBCASE("missing key") { def.erase("apiKey"); }
+    SUBCASE("empty") { def["modelOverrides"] = Json::object(); }
+    f.write("models.json", Json{{"providers", {{provider, def}}}}.dump());
+    CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+}
+
+TEST_CASE("a catalog URL with account placeholders needs an explicit endpoint") {
+    Fixture f;
+    const auto id = "claude-3-5-haiku";
+    Json provider = {{"apiKey", "$PICPP_P02_TEST_7A5790A"}, {"modelOverrides", {{id, Json::object()}}}};
+    auto load = [&] {
+        f.write("models.json", Json{{"providers", {{"cloudflare-ai-gateway", provider}}}}.dump());
+        return loadModelConfig(f.dir);
+    };
+    CHECK_THROWS_AS(load(), std::invalid_argument);
+    provider["baseUrl"] = "https://gateway.invalid/v1/{ACCOUNT_ID}";
+    CHECK_THROWS_AS(load(), std::invalid_argument);
+    provider["baseUrl"] = "https://gateway.invalid/v1/account/gateway/anthropic";
+    CHECK(load().model.baseUrl == provider.at("baseUrl").get<std::string>());
+}
+
+TEST_CASE("each built-in entry is discoverable but only resolved supported APIs bind") {
+    Fixture f;
+    std::size_t accepted = 0;
+    for (const auto& entry : builtinModels()) {
+        const auto& m = entry.model;
+        CAPTURE(m.provider);
+        CAPTURE(m.id);
+        const Json provider = {{"apiKey", "$PICPP_P02_TEST_7A5790A"},
+                               {"modelOverrides", {{m.id, Json::object()}}}};
+        f.write("models.json", Json{{"providers", {{m.provider, provider}}}}.dump());
+        if ((m.api != "anthropic-messages" && m.api != "openai-completions") ||
+            m.baseUrl.find('{') != std::string::npos) {
+            CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+        } else {
+            const auto cfg = loadModelConfig(f.dir);
+            CHECK(cfg.model.id == m.id);
+            CHECK(cfg.model.provider == m.provider);
+            CHECK(cfg.model.api == m.api);
+            CHECK(cfg.model.baseUrl == m.baseUrl);
+            ++accepted;
+        }
+    }
+    CHECK(accepted == 681);
+}
 } // namespace
+
+TEST_CASE("catalog compatibility layers keep explicit false and merge nested keys") {
+    Fixture f;
+    Json config = Json::parse(R"({
+      "providers":{"deepseek":{"apiKey":"$PICPP_TEST",
+        "compat":{"supportsStore":true,"supportsUsageInStreaming":false,
+                  "openRouterRouting":{"only":["one"],"order":["one","two"]}},
+        "modelOverrides":{"deepseek-v4-flash":{
+            "compat":{"supportsStore":false,"openRouterRouting":{"only":["two"]}},
+            "thinkingLevelMap":{"high":"new","off":null}
+        }}
+      }}
+    })");
+    f.write("models.json", config.dump());
+    const auto model = loadModelConfig(f.dir).model;
+    CHECK_FALSE(model.compat.supportsStore);
+    CHECK_FALSE(model.compat.supportsUsageInStreaming);
+    CHECK_FALSE(model.compat.supportsDeveloperRole);
+    CHECK(model.compat.thinkingFormat == "deepseek");
+    CHECK(model.compat.openRouterRouting.at("only")[0] == "two");
+    CHECK(model.compat.openRouterRouting.at("order").size() == 2);
+    CHECK(model.thinkingLevelMap.at("high") == "new");
+    CHECK_FALSE(model.thinkingLevelMap.at("off").has_value());
+    CHECK(model.thinkingLevelMap.at("xhigh") == "max");
+    const auto* original = findBuiltinModel("deepseek", "deepseek-v4-flash");
+    REQUIRE(original);
+    CHECK(original->model.compat.supportsUsageInStreaming);
+    CHECK(original->model.thinkingLevelMap.at("high") == "high");
+}
+
+TEST_CASE("reject bad compat fields and nested types even when a later layer overrides them") {
+    Fixture f;
+    for (const auto& value : {R"({"supportsStore":0})", R"({"supportsTemperature":true})",
+                              R"({"maxTokensField":"model"})", R"({"thinkingFormat":"custom"})",
+                              R"({"openRouterRouting":{"only":[3]}})", R"({"headers":{"key":"private"}})",
+                              R"({"chatTemplateKwargs":{"x":{"$var":"secret"}}})", "null", "[]"}) {
+        f.provider["compat"] = Json::parse(value);
+        f.provider["models"][0]["compat"] = {{"supportsStore", true}};
+        f.save();
+        CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+    }
+}

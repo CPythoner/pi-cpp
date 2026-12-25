@@ -10,7 +10,7 @@ import threading
 from test_print import Handler, KEY, call, check, rows, setup, users
 
 
-def check_large_branch(previous, candidate, server, root, env, file, prompts):
+def check_large_branch(previous, candidate, server, root, env, file, prompts, target):
     # Insert a large sibling branch before the active leaf. The last record still
     # points to the original parent, so no large body belongs in the request.
     data = file.read_bytes()
@@ -35,25 +35,34 @@ def check_large_branch(previous, candidate, server, root, env, file, prompts):
         return subprocess.run([cli, "--session", file, "resume-large"], input=b"", env=env,
                               cwd=root, capture_output=True, timeout=30)
 
-    old = resume(previous)
-    check(old.returncode == 1 and b"32 MiB" in old.stderr and not server.requests and
-          file.read_bytes() == snapshot, "old CLI changed or accepted a large session")
-    new = resume(candidate)
-    check(new.returncode == 0 and new.stdout.strip() == b"continued" and not new.stderr,
-          ("large session failed", new.stderr[:160]))
-    check(not server.invalid and not server.script and len(server.requests) == 1, "unexpected requests")
-    expected = [[{"type": "text", "text": prompt}] for prompt in [*prompts, "resume-large"]]
-    check(users(server.requests[0]) == expected, "inactive branch leaked into context")
-    with file.open("rb") as inp:
-        check(inp.read(len(snapshot)) == snapshot, "large session overwritten")
-        appended = rows(inp.read())
-    check(appended and appended[0]["parentId"] == leaf["id"] and
-          "continued" in str(appended[-1]), "appended to the wrong branch")
-    print("PASS >32 MiB: v0.1.1 refused without changes, v0.1.2 resumed only the active path")
+    if target == "0.1.2":
+        old = resume(previous)
+        check(old.returncode == 1 and b"32 MiB" in old.stderr and not server.requests and
+              file.read_bytes() == snapshot, "old CLI changed or accepted a large session")
+        print("PASS >32 MiB: v0.1.1 refused without changes")
+
+    # Starting with v0.1.2, both sides can open the large log. Make the
+    # rollback binary read the candidate's newly appended turn as well.
+    for cli in ([candidate, previous] if target == "0.1.3" else [candidate]):
+        server.requests, server.script = [], ["continued"]
+        result = resume(cli)
+        check(result.returncode == 0 and result.stdout.strip() == b"continued" and not result.stderr,
+              ("large session failed", result.stderr[:160]))
+        check(not server.invalid and not server.script and len(server.requests) == 1, "unexpected requests")
+        prompts.append("resume-large")
+        expected = [[{"type": "text", "text": prompt}] for prompt in prompts]
+        check(users(server.requests[0]) == expected, "inactive branch leaked into context")
+        data = file.read_bytes()
+        check(data.startswith(snapshot), "large session overwritten")
+        appended = rows(data[len(snapshot):])
+        check(appended and appended[0]["parentId"] == leaf["id"] and
+              "continued" in str(appended[-1]), "appended to the wrong branch")
+        leaf, snapshot = appended[-1], data
+        print("PASS >32 MiB: resumed only the active path with", cli)
 
 
 def exercise(previous, candidate, server, base, target):
-    source = {"0.1.1": "0.1.0", "0.1.2": "0.1.1"}[target]
+    source = {"0.1.1": "0.1.0", "0.1.2": "0.1.1", "0.1.3": "0.1.2"}[target]
     root, env = setup(server, base)
     sessions = Path(env["PICPP_CONFIG_DIR"]) / "sessions"
     sessions.mkdir()
@@ -100,15 +109,15 @@ def exercise(previous, candidate, server, base, target):
         replies = [m["content"] for m in messages if m["role"] == "assistant" and m.get("content")]
         check(replies == [f"answer-{i}" for i in range(1, len(prompts))], "assistant history changed")
     print(f"PASS v{source} -> v{target} -> v{source} -> v{target}, append-only v3 history, no tool replay")
-    if target == "0.1.2":
-        check_large_branch(previous, candidate, server, root, env, file, prompts)
+    if target in ("0.1.2", "0.1.3"):
+        check_large_branch(previous, candidate, server, root, env, file, prompts, target)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--to-version", choices=["0.1.1", "0.1.2"], default="0.1.1")
+    parser.add_argument("--to-version", choices=["0.1.1", "0.1.2", "0.1.3"], default="0.1.1")
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server, tempfile.TemporaryDirectory() as tmp:
         thread = threading.Thread(target=server.serve_forever, daemon=True)

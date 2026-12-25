@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [v0.1.3] - 2026-12-25
+
+[下载](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.3) · [三平台验收与升级说明](docs/closeout/v0.1.3.md)
+
+- 两种协议按内置目录、提供方和单个模型的 `compat` 生成请求。新增 `ModelCompat` 和 `InferenceOptions`。缓存和会话标识由宿主显式启用。
+- OpenAI 请求默认采用 `max_completion_tokens`、`store: false` 和工具的 `strict: false`，工具结果默认不带名称。旧接口可按[配置示例](README.md#配置模型兼容选项v013)覆盖。Anthropic 工具默认启用输入增量流。更新静态 SDK 时请重新编译宿主。
+- 新增 `Agent::switchModel`。终端 `/model` 保留原有历史和工具，切换时记录 `model_change`，可用 `--restore-model` 恢复已保存的选择。跨模型请求移除签名和隐藏思考，同步转换工具调用与结果 ID。见[使用示例](README.md#切换和恢复模型v013)。
+- SDK 可离线查询 pi v0.80.0 的 999 条内置模型记录。SDK 和 CLI 从 `models.json` 的 `modelOverrides` 选择内置项，支持部分价格覆盖。同名自定义模型优先。见[配置示例](README.md#查询和启用内置模型v013)。
+- v0.1.3 增加 [Anthropic Messages](docs/design/v0.1.3.md)。SDK 与 CLI 支持 API key、流式文本、思考签名、工具调用、用量、费用和停止原因。模型仍需显式配置。
+- OpenAI 与 Anthropic 共用 HTTP 请求生命周期管理。最后一个消费端流句柄释放时等待后台请求完成清理。
+
 ## [v0.1.2] - 2026-12-25
 
 - v0.1.2 修复 macOS 上 Bash 子进程偶发以 126 退出的问题。父进程已建立独立进程组时，子进程核实组 ID 后继续执行。见[候选包验收](docs/closeout/v0.1.2.md)。

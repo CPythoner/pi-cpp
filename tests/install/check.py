@@ -21,6 +21,9 @@ def build_consumer(args, base, prefix):
     include = prefix / args.includedir
     headers = {p.relative_to(include) for p in (include / "pi").rglob("*.hpp")}
     public = HERE.parents[1] / "include"
+    license_path, = prefix.rglob("pi-models.txt")
+    check(license_path.read_bytes() == (public.parent / "src/coding-agent/models.LICENSE").read_bytes(),
+          "missing or changed pi model license")
     check(headers == {p.relative_to(public) for p in (public / "pi").rglob("*.hpp")}, "incomplete headers")
     check(not any((include / dep).exists() for dep in ("doctest", "cpr", "curl", "fmt")), "private headers")
     config_files = list(prefix.rglob("*.cmake"))

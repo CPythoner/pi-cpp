@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(picpp VERSION 0.1.2 LANGUAGES CXX)
+project(picpp VERSION 0.1.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,8 +29,11 @@ add_library(pi_ai STATIC
     src/ai/sse_parser.cpp
     src/ai/streaming_json.cpp
     src/ai/openai_request.cpp
+    src/ai/model_replay.cpp
     src/ai/openai_completions_decoder.cpp
-    src/ai/openai_provider.cpp
+    src/ai/http_provider.cpp
+    src/ai/anthropic_request.cpp
+    src/ai/anthropic_decoder.cpp
     src/ai/http.cpp
     src/ai/retry.cpp
     src/util/string.cpp
@@ -70,6 +73,8 @@ target_link_libraries(pi_agent PUBLIC pi::ai Threads::Threads)
 add_library(pi_coding_agent STATIC
     src/coding-agent/coding_agent.cpp
     src/coding-agent/config.cpp
+    src/coding-agent/model_catalog.cpp
+    src/coding-agent/model_compat.cpp
     src/coding-agent/session.cpp
     src/coding-agent/session_file.cpp
     src/coding-agent/session_context.cpp

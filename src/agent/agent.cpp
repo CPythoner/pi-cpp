@@ -126,6 +126,7 @@ struct Agent::Impl : std::enable_shared_from_this<Agent::Impl> {
         message.timestamp = detail::nowMillis();
 
         std::lock_guard<std::mutex> lock(mutex_);
+        if (switching_) throw std::logic_error("Model switch in progress");
         if (active_) {
             throw std::logic_error(
                 "Agent is already processing a prompt. Use steer() or followUp() to queue messages, "
@@ -146,6 +147,7 @@ struct Agent::Impl : std::enable_shared_from_this<Agent::Impl> {
 
     std::future<void> continueRun() {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (switching_) throw std::logic_error("Model switch in progress");
         if (active_) {
             throw std::logic_error("Agent is already processing. Wait for completion before continuing.");
         }
@@ -171,6 +173,41 @@ struct Agent::Impl : std::enable_shared_from_this<Agent::Impl> {
         }
 
         return startRunLocked(context, {}, true, false);
+    }
+
+    void switchModel(AgentLoopConfig& target, const std::function<void(const ai::Model&)>& beforeCommit) {
+        if (target.model.id.empty() || (!target.streamFn && !target.provider))
+            throw std::invalid_argument("Expected a model and provider binding");
+        auto selected = target.model;
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (active_ || switching_) throw std::logic_error("Cannot switch model while busy");
+        switching_ = true;
+        lock.unlock();
+        try {
+            if (target.getApiKey && target.getApiKey(selected.provider).empty() &&
+                (!target.apiKey || target.apiKey->empty()))
+                throw std::invalid_argument("Missing API key for model");
+            if (beforeCommit) beforeCommit(selected);
+        } catch (...) {
+            lock.lock();
+            switching_ = false;
+            throw;
+        }
+        lock.lock();
+        // No more user callbacks or allocations. Release old provider and
+        // callback objects in the caller, after the state lock is released.
+        state_.model = std::move(selected);
+        state_.errorMessage.reset();
+        config_.model = std::move(target.model);
+        config_.provider.swap(target.provider);
+        config_.streamFn.swap(target.streamFn);
+        config_.apiKey.swap(target.apiKey);
+        config_.getApiKey.swap(target.getApiKey);
+        config_.headers.swap(target.headers);
+        config_.temperature = target.temperature;
+        config_.maxTokens = target.maxTokens;
+        config_.inference = std::move(target.inference);
+        switching_ = false;
     }
 
     void steer(AgentMessage message) { steering_.enqueue(std::move(message)); }
@@ -391,6 +428,7 @@ private:
     std::thread worker_;
     std::atomic<bool> closing_{false};
     bool active_ = false;
+    bool switching_ = false;
     std::shared_ptr<ai::CancellationToken> token_;
 };
 
@@ -411,6 +449,12 @@ std::future<void> Agent::prompt(std::string text) {
 
 std::future<void> Agent::continueRun() {
     return impl_->continueRun();
+}
+
+void Agent::switchModel(AgentLoopConfig target,
+                        const std::function<void(const ai::Model&)>& beforeCommit) {
+    auto self = impl_;
+    self->switchModel(target, beforeCommit);
 }
 
 void Agent::steer(AgentMessage message) {

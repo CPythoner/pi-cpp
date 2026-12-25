@@ -1,4 +1,5 @@
 #include <pi/coding-agent/coding_agent.hpp>
+#include <pi/coding-agent/model_catalog.hpp>
 #include <pi/coding-agent/session.hpp>
 #include <pi/coding-agent/tools.hpp>
 
@@ -9,6 +10,8 @@ int main(int argc, char** argv) {
     using namespace pi::coding_agent;
     using Json = nlohmann::json;
     if (argc != 2) return 2;
+    const auto* builtin = findBuiltinModel("deepseek", "deepseek-v4-flash");
+    if (!builtin || builtin->model.contextWindow != 1000000) return 1;
     auto cfg = loadModelConfig("../config", ModelSelection{"local", "group/fast"});
     cfg.convertToLlm = sessionToLlm;
     cfg.toolExecution = agent::ToolExecutionMode::Sequential;

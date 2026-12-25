@@ -28,9 +28,11 @@ picpp_add_test(test_event_stream "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_event_stre
 picpp_add_test(test_provider "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_provider.cpp" pi::ai)
 picpp_add_private_test(test_sse_parser "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_sse_parser.cpp" pi::ai)
 picpp_add_private_test(test_streaming_json "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_streaming_json.cpp" pi::ai)
+picpp_add_private_test(test_provider_compat "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_provider_compat.cpp" pi::ai)
 picpp_add_private_test(test_openai_request "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_openai_request.cpp" pi::ai)
 picpp_add_private_test(test_openai_completions_decoder "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_openai_completions_decoder.cpp" pi::ai)
 picpp_add_private_test(test_openai_tool_streaming "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_openai_tool_streaming.cpp" pi::ai)
+picpp_add_private_test(test_anthropic "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_anthropic.cpp" pi::ai)
 picpp_add_private_test(test_openai_provider "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_openai_provider.cpp" pi::ai)
 picpp_add_private_test(test_retry "${CMAKE_CURRENT_SOURCE_DIR}/ai/test_retry.cpp" pi::ai)
 picpp_add_private_test(test_thread_guard "${CMAKE_CURRENT_SOURCE_DIR}/util/test_thread_guard.cpp" pi::ai)
@@ -115,15 +117,33 @@ set_tests_properties(test_workspace_replay PROPERTIES TIMEOUT 30)
 picpp_add_sdk_consumer_test(test_system_prompt
     "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_system_prompt.cpp" pi::coding-agent)
 
+picpp_add_sdk_consumer_test(test_model_catalog
+    "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_model_catalog.cpp" pi::coding-agent)
 picpp_add_sdk_consumer_test(test_model_config
     "${CMAKE_CURRENT_SOURCE_DIR}/consumer/test_model_config.cpp" pi::coding-agent)
 
 # The real HTTP round trip needs only a local Python interpreter and loopback.
 if(PROJECT_IS_TOP_LEVEL)
+    add_executable(compat_consumer reference/compat/main.cpp)
+    target_include_directories(compat_consumer PRIVATE "${PROJECT_SOURCE_DIR}/src")
+    target_link_libraries(compat_consumer PRIVATE pi::coding-agent)
+    add_executable(anthropic_consumer reference/anthropic/main.cpp)
+    target_link_libraries(anthropic_consumer PRIVATE pi::ai)
     add_executable(config_consumer reference/config/main.cpp)
     target_link_libraries(config_consumer PRIVATE pi::coding-agent)
     find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
+        add_test(NAME test_compat_http COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_compat_http.py" $<TARGET_FILE:compat_consumer>)
+        set_tests_properties(test_compat_http PROPERTIES TIMEOUT 60)
+        add_test(NAME test_anthropic_http COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_anthropic_http.py"
+            --cpp-runner $<TARGET_FILE:anthropic_consumer> --cli $<TARGET_FILE:picpp>)
+        set_tests_properties(test_anthropic_http PROPERTIES TIMEOUT 60)
+        add_test(NAME test_model_switch COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_model_switch.py"
+            $<TARGET_FILE:picpp> $<TARGET_FILE:config_consumer>)
+        set_tests_properties(test_model_switch PROPERTIES TIMEOUT 75)
         add_test(NAME test_config_http COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_config_http.py"
             --cpp-runner $<TARGET_FILE:config_consumer>)

@@ -28,4 +28,11 @@ for tool in read mutation bash prompt config session; do
     python3 "tests/reference/run_${tool}_differential.py" \
         --pi-root "$pi_root" --cpp-runner "build/sdk-consumers/${tool}_consumer"
 done
+python3 tests/reference/run_catalog_differential.py --pi-root "$pi_root" --cpp-runner build/sdk-consumers/config_consumer
 python3 tests/reference/run_print_differential.py --pi-root "$pi_root" --cpp-runner build/release/picpp
+
+cmake --build --preset release --parallel "$jobs" --target anthropic_consumer compat_consumer
+python3 tests/reference/test_compat_http.py build/release/tests/compat_consumer "$pi_root"
+python3 tests/reference/test_anthropic_http.py --pi-root "$pi_root" \
+    --cpp-runner build/release/tests/anthropic_consumer --cli build/release/picpp
+python3 tests/reference/test_model_switch.py build/release/picpp build/sdk-consumers/config_consumer "$pi_root"

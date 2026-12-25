@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -185,6 +186,29 @@ TEST_CASE("OpenAI provider core streams a successful fake HTTP response") {
     CHECK_EQ(body.at("stream"), true);
     CHECK_EQ(body.at("messages")[0].at("role"), "system");
     CHECK_EQ(body.at("messages")[1].at("role"), "user");
+}
+
+TEST_CASE("session affinity validates the session id and respects explicit header overrides") {
+    auto transport = std::make_shared<FakeHttpTransport>();
+    transport->response.status = 200;
+    transport->chunks = successfulChunks;
+    detail::OpenAIProviderCore provider(transport);
+    auto model = makeModel();
+    model.compat.sendSessionAffinityHeaders = true;
+    model.headers["session_id"] = "model";
+    auto opts = authenticatedOptions();
+    opts.inference.cacheRetention = ai::CacheRetention::Short;
+    opts.inference.sessionId = "a\r\nInjected: value";
+    CHECK(provider.stream(model, makeContext(), opts).result().stopReason == ai::StopReason::Error);
+    CHECK(transport->calls() == 0);
+    opts.inference.sessionId = "valid";
+    opts.headers["X-Session-Affinity"] = std::nullopt;
+    opts.headers["X-Client-Request-ID"] = "override";
+    CHECK(provider.stream(model, makeContext(), opts).result().stopReason == ai::StopReason::Stop);
+    const auto request = transport->lastRequest();
+    CHECK(request.headers.at("session_id") == "valid");
+    CHECK(request.headers.count("x-session-affinity") == 0);
+    CHECK(request.headers.at("X-Client-Request-ID") == "override");
 }
 
 TEST_CASE("OpenAI provider core reports missing authentication before HTTP") {
@@ -432,4 +456,24 @@ TEST_CASE("OpenAI provider cancellation during retry backoff aborts before next 
     CHECK_EQ(*result.errorMessage, "Request was aborted");
     CHECK_EQ(transport->calls(), 1);
     REQUIRE_EQ(retryDelays(probe).size(), 1);
+}
+
+TEST_CASE("last consumer waits for HTTP cleanup even after a terminal event") {
+    struct SlowCleanup final : detail::HttpTransport {
+        std::atomic_bool finished{false};
+        detail::HttpResponse postStream(const detail::HttpRequest&, detail::HttpChunkHandler chunk) override {
+            chunk("data: {\"choices\":[{\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n");
+            std::this_thread::sleep_for(std::chrono::milliseconds(60));
+            finished = true;
+            detail::HttpResponse result;
+            result.status = 200;
+            return result;
+        }
+    };
+    auto transport = std::make_shared<SlowCleanup>();
+    {
+        auto events = detail::OpenAIProviderCore(transport).stream(makeModel(), makeContext(), authenticatedOptions());
+        CHECK(events.result().stopReason == ai::StopReason::Stop);
+    }
+    CHECK(transport->finished.load());
 }

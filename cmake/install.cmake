@@ -8,6 +8,7 @@ set(picpp_vendor "${CMAKE_INSTALL_INCLUDEDIR}/picpp/vendor")
 # directory rather than replacing an existing system nlohmann installation.
 target_include_directories(pi_ai INTERFACE "$<INSTALL_INTERFACE:${picpp_vendor}>")
 install(DIRECTORY include/pi DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(FILES src/coding-agent/models.LICENSE DESTINATION "${picpp_licenses}" RENAME pi-models.txt)
 install(DIRECTORY "${json_SOURCE_DIR}/include/nlohmann" DESTINATION "${picpp_vendor}")
 install(FILES "${json_SOURCE_DIR}/LICENSE.MIT" DESTINATION "${picpp_licenses}" RENAME json.txt)
 

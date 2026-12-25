@@ -16,6 +16,7 @@ struct ModelSelection {
 };
 
 // Read models.json and optional settings.json from a host-trusted directory.
+// Only explicit models and modelOverrides entries are available for selection.
 // An explicit pair wins over saved defaults. With neither, one model is required.
 // The returned config has a bound streamFn and resolves the selected provider's
 // environment variable through getApiKey on every request. Do not log its result.

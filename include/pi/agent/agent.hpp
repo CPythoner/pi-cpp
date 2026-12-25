@@ -108,6 +108,7 @@ struct AgentLoopConfig {
         const BeforeToolCallContext&, const ai::CancellationToken&)> beforeToolCall;
     std::function<std::optional<AfterToolCallOverride>(
         const AfterToolCallContext&, const ai::CancellationToken&)> afterToolCall;
+    ai::InferenceOptions inference;
 };
 
 struct AgentOptions {
@@ -164,6 +165,15 @@ public:
     // throws std::logic_error, matching pi. "continue" is a C++ keyword, so the
     // method is named continueRun().
     std::future<void> continueRun();
+
+    // Between runs, replace model, provider/streamFn, credentials, headers,
+    // temperature, maxTokens and inference options. Preserve history, queues, tools, listeners,
+    // system prompt, callbacks and retry/timeout policy. A configured key
+    // resolver is checked before the optional synchronous commit (e.g. a
+    // session append). Failure leaves the old binding in place. The callback
+    // runs without the state lock. New runs and nested switches are rejected.
+    void switchModel(AgentLoopConfig target,
+                     const std::function<void(const ai::Model&)>& beforeCommit = {});
 
     // Queue a message to be injected at the next steering drain point.
     void steer(AgentMessage message);

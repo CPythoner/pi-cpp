@@ -27,6 +27,50 @@ struct ModelCost {
     double cacheWrite = 0;
 };
 
+// Resolved per-model settings. Defaults track pi v0.80.0. The protocol
+// builders consume only their own fields and the shared cache settings.
+struct ModelCompat {
+    bool supportsLongCacheRetention = true;
+    bool sendSessionAffinityHeaders = false;
+
+    // OpenAI Chat Completions
+    bool supportsStore = true;
+    bool supportsDeveloperRole = true;
+    bool supportsReasoningEffort = true;
+    bool supportsUsageInStreaming = true;
+    bool supportsStrictMode = true;
+    bool requiresToolResultName = false;
+    bool requiresAssistantAfterToolResult = false;
+    bool requiresThinkingAsText = false;
+    bool requiresReasoningContentOnAssistantMessages = false;
+    bool zaiToolStream = false;
+    std::string maxTokensField = "max_completion_tokens";
+    std::string thinkingFormat = "openai";
+    std::string cacheControlFormat;
+    nlohmann::json openRouterRouting;
+    nlohmann::json vercelGatewayRouting;
+    nlohmann::json chatTemplateKwargs;
+
+    // Anthropic Messages
+    bool supportsEagerToolInputStreaming = true;
+    bool supportsCacheControlOnTools = true;
+    bool supportsTemperature = true;
+    bool allowEmptySignature = false;
+    bool forceAdaptiveThinking = false;
+};
+
+enum class CacheRetention { None, Short, Long };
+
+struct InferenceOptions {
+    // The host must explicitly opt in to caching and session affinity.
+    CacheRetention cacheRetention = CacheRetention::None;
+    std::string sessionId;
+    std::optional<std::string> reasoningEffort;
+    // Anthropic only. An unset value omits the thinking parameter.
+    std::optional<bool> thinkingEnabled;
+    std::int64_t thinkingBudgetTokens = 1024;
+};
+
 struct Model {
     std::string id;
     std::string name;
@@ -39,6 +83,8 @@ struct Model {
     std::int64_t contextWindow = 0;
     std::int64_t maxTokens = 0;
     std::map<std::string, std::string> headers;
+    ModelCompat compat;
+    std::map<std::string, std::optional<std::string>> thinkingLevelMap;
 };
 
 struct ToolDefinition {
@@ -71,10 +117,11 @@ struct StreamOptions {
     // intentionally ignores this option because pi v0.80.0's OpenAI path does
     // not cap server-requested Retry-After delays through StreamOptions.
     std::optional<std::chrono::milliseconds> maxRetryDelay;
-    // OpenAI-compatible requests can opt out of forwarding to another URL
-    // and exposing upstream error details in events and message history.
+    // Only OpenAI-compatible requests can follow redirects. Both providers
+    // can suppress upstream error details in events and message history.
     bool followRedirects = true;
     bool includeProviderErrorDetails = true;
+    InferenceOptions inference;
 };
 
 class Provider {

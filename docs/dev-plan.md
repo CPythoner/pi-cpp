@@ -13,11 +13,11 @@
 
 ## 0. 当前执行顺序（2026-12-25）
 
-**当前版本为 [v0.1.2](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) 会话树与上下文压缩。**
+**唯一开发目标为 [v0.1.3 Anthropic 与模型目录](design/v0.1.3.md)。** 最新发布为 [v0.1.2](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.2) 会话树与上下文压缩。
 
 1. P01、P02、S01、P03、S02 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。合并、标签与附件校验见[发布记录](closeout/v0.1.0.md)。
 2. [TERM-01](design/v0.1.1.md) 三平台各通过 39 项测试，固定上游差分通过 302 组。[分发包](closeout/v0.1.1.md)通过解压、独立 SDK 和 v0.1.0 交替读写验证。已核对合并点、标签、Latest 及四个公开附件。
-3. 保留原工作树中的跨版本预览。S03 / TERM-02 已完成[长会话验收](design/v0.1.2.md#长会话验收)，三平台各通过 39 项测试，macOS 上游差分通过 353 组。[三平台候选分发包](closeout/v0.1.2.md)已通过解压、独立 SDK 与跨版本读写验证。发布后核对合并点、标签和公开附件。v0.1.3 尚未启动。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
+3. 保留原工作树中的跨版本预览。S03 / TERM-02 已完成[长会话验收](design/v0.1.2.md#长会话验收)，三平台各通过 39 项测试，macOS 上游差分通过 353 组。[三平台候选分发包](closeout/v0.1.2.md)已通过解压、独立 SDK 与跨版本读写验证。已[核对主线合并点、附注标签、Latest 和四个公开附件](closeout/v0.1.2.md#合并与发布核对)。M01 的 [Anthropic Messages 首批验收](design/v0.1.3.md#首批验收)已在三平台各通过 41 项测试，macOS 上游差分通过 362 组。[目录与用户覆盖](design/v0.1.3.md#目录验收)已在三平台各通过 42 项测试，macOS 上游差分通过 376 组场景及 999 条目录记录。[跨协议运行时切换与 model_change](design/v0.1.3.md#切换验收)已在三平台各通过 43 项测试，macOS 固定上游差分通过 377 组场景及 999 条目录记录。[兼容开关](design/v0.1.3.md#兼容开关验收)在三平台各通过 45 项测试，macOS 另对照 715 个内置模型的标准请求和 24 组回环配置。[v0.1.3 分发包](closeout/v0.1.3.md)已通过三平台解压、独立 SDK 和 v0.1.2 交替续写验证。待核对主线合并点、标签与公开下载。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
 勾选表示该行描述的结果有对应证据。**本地通过**仅指当前快照，**部分**仍有缺口，**待验**缺正式证据，**未开始**无完整实现证据。待办框保留至整项满足。版本状态以第 4 节为准，设计文档中的历史验收记录不自动升级版本。
@@ -225,11 +225,14 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | Agent runLoop | Compatible | v0.0.3 | Partial · [15 个规范场景](../tests/fixtures/pi-v0.80.0/README.md)完成三方差分，Schema 等限制见 A06 |
 | read/write/edit/bash | Compatible | v0.0.4 | Partial · 读取 107 组、写入编辑 42 组、Bash 15 组对照通过。[验证范围](closeout/v0.0.4.md)限文本、精确替换和选定命令输出 |
 | System prompt | Compatible | v0.1.0 | Partial · 69 组对照通过，仅显式加载工作区根指引，省略上游文档导航和全局扫描 |
-| 配置与模型选择 | Compatible | v0.1.0 | Partial · 自定义 openai-completions，20 组上游对照，7 组回环测试。仅支持环境变量引用 |
+| 配置与模型选择 | Compatible | v0.1.0–v0.1.3 | Partial · 两种协议，34 组配置对照，8 组配置回环测试及 Anthropic CLI。密钥仅支持环境变量引用 |
 | print CLI | Compatible | v0.1.0 | Partial · [9 组真实 CLI 对照与进程回归](design/v0.1.0.md#p03-本地验收记录)。精确模型选择，显式存盘，文件变更和 Bash 逐次审批 |
 | Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · [v3 九类记录与已有摘要](design/v0.1.0.md#s01-本地验收记录)、[父链查询和工作区恢复](design/v0.1.1.md#term-01-命令与恢复验收记录)通过本地测试。[会话树与独立文件分叉](design/v0.1.2.md)已实现。[同文件选支与摘要](design/v0.1.2.md#同文件选支验收)、[手动压缩](design/v0.1.2.md#手动压缩验收)及[交互自动压缩](design/v0.1.2.md#自动压缩验收)已通过本地测试，限明确超窗信号。[会话用量与费用](design/v0.1.2.md#用量状态验收)按当前活动消息统计。[长日志](design/v0.1.2.md#长会话验收)支持按条扫描和分块读写校验，限 v3、256 MiB，完整恢复仍保留全部条目。[候选包互读](closeout/v0.1.2.md#升级与回退)覆盖旧版日志上限 |
-| Anthropic Messages | Compatible | v0.1.3 | Planned |
-| 行式 REPL | Compatible 或文档化 Partial | v0.1.1–v0.1.2 | Partial · [TERM-01](design/v0.1.1.md) 支持多轮、取消、模型切换、保存与按 ID 恢复。[TERM-02](closeout/v0.1.2.md) 支持会话树、分叉、摘要、压缩和用量，保留行式交互。无上游模型选择器和会话选择器。见[上版验收](closeout/v0.1.1.md) |
+| 内置模型目录与覆盖 | Compatible | v0.1.3 | Partial · [999 条上游元数据逐条一致](design/v0.1.3.md#目录验收)，显式启用内置项。兼容设置按提供方和模型覆盖 |
+| Provider 兼容开关 | Compatible | v0.1.3 | Partial · [715 个模型的请求体与 24 组兼容配置](design/v0.1.3.md#兼容开关验收)对照固定 pi。仅两种协议，缓存须显式开启，未验证线上服务 |
+| Anthropic Messages | Compatible | v0.1.3 | Partial · [显式配置与流式收发本地通过](design/v0.1.3.md#首批验收) |
+| 运行时切换与 model_change | Compatible | v0.1.3 | Partial · [双向切换、5 次请求历史与恢复模型](design/v0.1.3.md#切换验收)已对照 pi。需显式 --restore-model，不写全局默认项 |
+| 行式 REPL | Compatible 或文档化 Partial | v0.1.1–v0.1.3 | Partial · [TERM-01](design/v0.1.1.md) 支持多轮、取消、模型切换、保存与按 ID 恢复。[TERM-02](closeout/v0.1.2.md) 支持会话树、分叉、摘要、压缩和用量，保留行式交互。无上游模型选择器和会话选择器。见[上版验收](closeout/v0.1.1.md) |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
 | RPC | Compatible 或文档化 Partial | v0.2.1 | Planned |
 | grep/find/ls | Compatible | v0.2.1 | Partial · 仅 find / grep 预览 |
@@ -253,8 +256,8 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 已发布 · 标签与三个安装包已核对 |
 | `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | [已发布](closeout/v0.1.1.md) · 4ea1871 |
-| `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | **当前** · [S03 / TERM-02](design/v0.1.2.md) 会话树、分叉、分支摘要、手动与自动压缩、用量状态与长日志读取已通过[分发包验收](closeout/v0.1.2.md) |
-| `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
+| `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | [已发布](closeout/v0.1.2.md#合并与发布核对) · 3a975a3 |
+| `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | **当前** · [M01](design/v0.1.3.md) 六项及[候选包](closeout/v0.1.3.md)验收通过，待发布 |
 | `v0.2.0` | **好用** | TUI | 先验证 FTXUI，保留 REPL 降级，SDK 不依赖 UI | 冻结预览 · T01–T02 |
 | `v0.2.1` | 好用 | RPC + grep/find/ls | headless integration + read-only tools | 冻结搜索预览 · RPC 未开始 H01 |
 | `v0.2.2` | 好用 | Extensions v1 | subprocess tool/command/hook | 冻结预览 · E01–E03 |
@@ -441,20 +444,22 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **S03 本地通过** 长会话逐条扫描、打开和追加校验，见[三平台结果与峰值内存](design/v0.1.2.md#长会话验收)。
 - [x] **S03 本地通过** 分叉保留原文件，选支、分支摘要、手动与自动压缩均已验证历史 JSONL 前缀不变。
 - [x] **S03 / TERM-02 候选验收** [三平台分发包解压、独立 SDK、终端和 v0.1.1 跨版本读写](closeout/v0.1.2.md)通过。
-- [ ] 核对合并点、标签、GitHub Release 和公开附件。
+- [x] [已核对合并点、标签、GitHub Release 和公开附件](closeout/v0.1.2.md#合并与发布核对)。
 
 ---
 
 ### v0.1.3 — Anthropic + Model Catalog
 
-关联任务　M01。未到本版本前保持冻结。
+关联任务　[M01 设计与验收](design/v0.1.3.md)。
 
-- [ ] **未开始** Anthropic Messages SSE / thinking/signature / usage/stop reason。
-- [ ] **未开始** model metadata 以 pi `v0.80.0` 为第一来源。
-- [ ] **未开始** Tau catalog 只参考组织方式，不定义 canonical metadata。
-- [ ] **未开始** user catalog override。
-- [ ] **未开始** runtime model switch + model_change entry。
-- [ ] **未开始** provider compat flags 数据驱动。
+- [x] **M01 本地通过** Anthropic Messages SSE / thinking/signature / usage/stop reason。见[首批验收](design/v0.1.3.md#首批验收)。
+- [x] **本地通过** model metadata 以 pi `v0.80.0` 为第一来源。见[目录验收](design/v0.1.3.md#目录验收)。
+- [x] **本地通过** Tau catalog 只参考组织方式，不定义 canonical metadata。生成器只读 pi 的静态目录。
+- [x] **本地通过** user catalog override。显式 modelOverrides、部分费用、提供方地址及同名替换。范围见[目录设计](design/v0.1.3.md#m01-内置目录与用户覆盖设计)。
+- [x] **本地通过** runtime model switch + model_change entry。见[切换验收](design/v0.1.3.md#切换验收)。
+- [x] **本地通过** provider compat flags 数据驱动。两种协议的参数、工具、缓存、思考与路由见[兼容开关验收](design/v0.1.3.md#兼容开关验收)。
+- [x] **M01 候选验收** [三平台解压包、独立 SDK、终端与 v0.1.2 会话互读](closeout/v0.1.3.md)通过。
+- [ ] 核对合并点、标签、GitHub Release 和公开附件。
 
 ---
 
