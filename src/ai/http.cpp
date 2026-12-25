@@ -82,7 +82,7 @@ public:
                     // Keep only a bounded response for classifying structured input errors.
                     if (captureOtherErrors || currentStatus == 400 || currentStatus == 413 || currentStatus == 422) {
                         constexpr std::size_t limit = 4096;
-                        errorBody.append(data.data(), std::min(data.size(), limit - errorBody.size()));
+                        errorBody.append(data.data(), (std::min)(data.size(), limit - errorBody.size()));
                     }
                     return true;
                 }
