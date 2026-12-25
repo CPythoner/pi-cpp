@@ -13,10 +13,10 @@
 
 ## 0. 当前执行顺序（2026-12-25）
 
-**唯一开发目标为 `v0.1.1` REPL 与会话恢复。** 最新发布为 [v0.1.0](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.0)。
+**当前版本为 [v0.1.1](https://github.com/CPythoner/pi-cpp/releases/tag/v0.1.1) REPL 与会话恢复。**
 
 1. P01、P02、S01、P03、S02 已通过三平台各 37 项测试，macOS 固定上游差分通过 302 组。合并、标签与附件校验见[发布记录](closeout/v0.1.0.md)。
-2. [TERM-01](design/v0.1.1.md) 三平台各通过 39 项测试，固定上游差分通过 302 组。[本地候选包](closeout/v0.1.1.md)通过解压、独立 SDK 和 v0.1.0 交替读写验证。下一步为合并、打标签和发布核对。尚未发布。
+2. [TERM-01](design/v0.1.1.md) 三平台各通过 39 项测试，固定上游差分通过 302 组。[分发包](closeout/v0.1.1.md)通过解压、独立 SDK 和 v0.1.0 交替读写验证。发布后核对标签与附件，再启动 v0.1.2。
 3. 保留原工作树中的跨版本预览。v0.1.2 起均未启动正式开发。禁止用集成预览替代里程碑验收，禁止把 Qt 引入 pi-cpp。
 4. 每项工作开始前标明版本、任务 ID、验收测试。结束时更新第 3–5 节、关联设计与证据。仅在第 9 节验收、合并和标签核对完成后，将下一行设为唯一当前版本。用户调整范围时先同步版本归属、依赖和验收，再开始相应工作。
 
@@ -229,7 +229,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | print CLI | Compatible | v0.1.0 | Partial · [9 组真实 CLI 对照与进程回归](design/v0.1.0.md#p03-本地验收记录)。精确模型选择，显式存盘，文件变更和 Bash 逐次审批 |
 | Session JSONL/tree/compaction | Compatible | v0.1.0–v0.1.2 | Partial · [v3 九类记录与已有摘要](design/v0.1.0.md#s01-本地验收记录)、[父链查询和工作区恢复](design/v0.1.1.md#term-01-命令与恢复验收记录)通过本地测试。选支和自动压缩未开放 |
 | Anthropic Messages | Compatible | v0.1.3 | Planned |
-| 行式 REPL | Compatible 或文档化 Partial | v0.1.1 | Partial · [TERM-01](design/v0.1.1.md) 支持多轮、取消、模型切换、保存与按 ID 恢复。无上游模型选择器和会话选择器。见[候选验收](closeout/v0.1.1.md) |
+| 行式 REPL | Compatible 或文档化 Partial | v0.1.1 | Partial · [TERM-01](design/v0.1.1.md) 支持多轮、取消、模型切换、保存与按 ID 恢复。无上游模型选择器和会话选择器。见[验收记录](closeout/v0.1.1.md) |
 | TUI | Compatible 或文档化 Partial | v0.2.0 | Partial · 可选 ncursesw |
 | RPC | Compatible 或文档化 Partial | v0.2.1 | Planned |
 | grep/find/ls | Compatible | v0.2.1 | Partial · 仅 find / grep 预览 |
@@ -252,7 +252,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 | `v0.0.3` | 地基 | Agent 主循环 | tool loop + steering/followUp + abort | 已发布 · A08 已核对 |
 | `v0.0.4` | 地基 | coding-agent 工具四件套 | read/write/edit/bash | 已发布 · W04 与标签已核对 |
 | `v0.1.0` | **能用** | print MVP + Stable Session Wire | `picpp -p`；完整 SessionEntry；install/export SDK | 已发布 · 标签与三个安装包已核对 |
-| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | **当前** · TERM-01 本地候选验收通过，待合并发布 |
+| `v0.1.1` | 能用 | REPL + resume | 三平台交互、session resume | **当前** · TERM-01 通过三平台验收 |
 | `v0.1.2` | 能用 | Session tree + compaction | fork/tree/branch/long-context | 未开始 · S03 |
 | `v0.1.3` | 能用 | Anthropic + model catalog | 第二原生 Provider + runtime model switch | 未开始 · M01 |
 | `v0.2.0` | **好用** | TUI | 先验证 FTXUI，保留 REPL 降级，SDK 不依赖 UI | 冻结预览 · T01–T02 |
