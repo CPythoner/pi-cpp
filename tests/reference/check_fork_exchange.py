@@ -81,6 +81,16 @@ def exercise(pi, old, new, server, base):
         server.script = ["changed"]
         check("changed" in issue("replacement") and len(server.requests) == 5, "replacement turn")
         check("original-third" not in str(server.requests[-1]), "discarded reply in fork")
+        # Navigate inside the child, then return with a summary and reopen it on the old CLI.
+        question, answer = rows(child.read_bytes())[-2:]
+        check("Selected branch" in issue("/tree " + question["id"]), "no navigation")
+        server.script = ["alternate-reply", "exploration-note"]
+        check("alternate-reply" in issue("alternate-question"), "sibling turn")
+        prefix = child.read_bytes()
+        check("Summary saved" in issue("/tree " + answer["id"] + " --summarize"), "missing summary")
+        check(child.read_bytes().startswith(prefix), "lost sibling records")
+        check("alternate-reply" in str(server.requests[-1]) and
+              "fixture instructions" not in str(server.requests[-1]), "incorrect summary path")
         os.write(master, b"/exit\n")
         check(proc.wait(timeout=5) == 0 and source.read_bytes() == original, "source changed")
         server.script = ["old-child", "old-original"]
@@ -89,10 +99,12 @@ def exercise(pi, old, new, server, base):
         fork, parent = map(str, server.requests[-2:])
         check("replacement" in fork and "original-third" not in fork, "parent leaked into child")
         check("original-third" in parent and "replacement" not in parent, "child leaked into parent")
-        for request in server.requests[-3:]:
+        check("exploration-note" in fork and "alternate-reply" not in fork and
+              "exploration-note" not in parent, "old CLI restored the wrong branch")
+        for request in server.requests[4:6] + server.requests[-2:]:
             check(sum(m["role"] == "tool" for m in request["messages"]) == 1, "wrong tool history")
-        check(not server.script and not server.invalid and len(server.requests) == 7, "unexpected replay")
-        print(f"PASS pi fork: {len(entries)} records, v0.1.1 -> v0.1.2 -> v0.1.1, isolated histories")
+        check(not server.script and not server.invalid and len(server.requests) == 9, "unexpected replay")
+        print(f"PASS pi fork: {len(entries)} records, v0.1.1 -> v0.1.2 -> v0.1.1, isolated histories and summary")
     finally:
         if proc.poll() is None:
             proc.kill()
