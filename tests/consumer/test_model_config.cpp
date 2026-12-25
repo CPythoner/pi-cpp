@@ -1,4 +1,5 @@
 #include <pi/coding-agent/config.hpp>
+#include <pi/coding-agent/model_catalog.hpp>
 #include <pi/coding-agent/coding_agent.hpp>
 #include <doctest/doctest.h>
 
@@ -233,5 +234,45 @@ TEST_CASE("invalid built-in selections fail before any credential is read") {
     SUBCASE("empty") { def["modelOverrides"] = Json::object(); }
     f.write("models.json", Json{{"providers", {{provider, def}}}}.dump());
     CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+}
+
+TEST_CASE("a catalog URL with account placeholders needs an explicit endpoint") {
+    Fixture f;
+    const auto id = "claude-3-5-haiku";
+    Json provider = {{"apiKey", "$PICPP_P02_TEST_7A5790A"}, {"modelOverrides", {{id, Json::object()}}}};
+    auto load = [&] {
+        f.write("models.json", Json{{"providers", {{"cloudflare-ai-gateway", provider}}}}.dump());
+        return loadModelConfig(f.dir);
+    };
+    CHECK_THROWS_AS(load(), std::invalid_argument);
+    provider["baseUrl"] = "https://gateway.invalid/v1/{ACCOUNT_ID}";
+    CHECK_THROWS_AS(load(), std::invalid_argument);
+    provider["baseUrl"] = "https://gateway.invalid/v1/account/gateway/anthropic";
+    CHECK(load().model.baseUrl == provider.at("baseUrl").get<std::string>());
+}
+
+TEST_CASE("each built-in entry is discoverable but only resolved supported APIs bind") {
+    Fixture f;
+    std::size_t accepted = 0;
+    for (const auto& entry : builtinModels()) {
+        const auto& m = entry.model;
+        CAPTURE(m.provider);
+        CAPTURE(m.id);
+        const Json provider = {{"apiKey", "$PICPP_P02_TEST_7A5790A"},
+                               {"modelOverrides", {{m.id, Json::object()}}}};
+        f.write("models.json", Json{{"providers", {{m.provider, provider}}}}.dump());
+        if ((m.api != "anthropic-messages" && m.api != "openai-completions") ||
+            m.baseUrl.find('{') != std::string::npos) {
+            CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+        } else {
+            const auto cfg = loadModelConfig(f.dir);
+            CHECK(cfg.model.id == m.id);
+            CHECK(cfg.model.provider == m.provider);
+            CHECK(cfg.model.api == m.api);
+            CHECK(cfg.model.baseUrl == m.baseUrl);
+            ++accepted;
+        }
+    }
+    CHECK(accepted == 681);
 }
 } // namespace

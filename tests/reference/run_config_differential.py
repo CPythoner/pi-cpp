@@ -40,6 +40,11 @@ def scenarios():
             if endpoint:
                 provider["baseUrl"] = "https://fixture.invalid/v1"
             yield {"providers": {name: provider}}, {"defaultProvider": name, "defaultModel": model_id}, [], False
+    # The static Cloudflare URL contains template variables. Supply a resolved endpoint.
+    provider = {"baseUrl": "https://fixture.invalid/v1/account/gateway/anthropic", "apiKey": "$P02_FIXTURE",
+                "modelOverrides": {"claude-3-5-haiku": {}}}
+    yield {"providers": {"cloudflare-ai-gateway": provider}}, {}, ["cloudflare-ai-gateway", "claude-3-5-haiku"], False
+
     # An explicitly defined custom model replaces even a same-key override.
     model_id = "deepseek-v4-flash"
     provider = {"baseUrl": "https://fixture.invalid", "api": "openai-completions",

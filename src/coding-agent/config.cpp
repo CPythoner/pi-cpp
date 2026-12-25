@@ -70,7 +70,7 @@ bool digit(char c) { return c >= '0' && c <= '9'; }
 void validateEndpoint(std::string_view url) {
     const bool https = url.substr(0, 8) == "https://";
     if ((!https && url.substr(0, 7) != "http://") ||
-        url.find_first_of("@?#\\") != std::string_view::npos ||
+        url.find_first_of("@?#{}\\") != std::string_view::npos ||
         std::any_of(url.begin(), url.end(), [](unsigned char c) { return c <= 32 || c >= 127; }))
         throw Invalid("Invalid baseUrl");
     url.remove_prefix(https ? 8 : 7);
