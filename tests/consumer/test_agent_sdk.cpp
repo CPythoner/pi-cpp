@@ -200,6 +200,9 @@ TEST_CASE("switchModel commits only while idle and keeps the Agent, tools, queue
     next.model = current.model;
     next.model.api = "anthropic-messages";
     next.model.provider = "new";
+    next.model.compat.forceAdaptiveThinking = true;
+    next.inference.thinkingEnabled = true;
+    next.inference.reasoningEffort = "high";
     next.headers["X-New"] = "new-header";
     int requests = 0;
     bool bound = false;
@@ -211,7 +214,8 @@ TEST_CASE("switchModel commits only while idle and keeps the Agent, tools, queue
     next.streamFn = [&](const ai::Model& model, const ai::Context& ctx, const ai::StreamOptions& options) {
         ++requests;
         bound = model.provider == "new" && options.apiKey == "rotated" &&
-                options.headers == next.headers && ctx.systemPrompt == "preserve" &&
+                model.compat.forceAdaptiveThinking && options.inference.thinkingEnabled.value_or(false) &&
+                options.inference.reasoningEffort == "high" && options.headers == next.headers && ctx.systemPrompt == "preserve" &&
                 ctx.messages.size() == 3 && ctx.tools.size() == 1;
         auto stream = ai::createAssistantMessageEventStream();
         for (auto& ev : textResponse(model, "new response")) stream.push(ev);

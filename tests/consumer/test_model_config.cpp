@@ -276,3 +276,45 @@ TEST_CASE("each built-in entry is discoverable but only resolved supported APIs 
     CHECK(accepted == 681);
 }
 } // namespace
+
+TEST_CASE("catalog compatibility layers keep explicit false and merge nested keys") {
+    Fixture f;
+    Json config = Json::parse(R"({
+      "providers":{"deepseek":{"apiKey":"$PICPP_TEST",
+        "compat":{"supportsStore":true,"supportsUsageInStreaming":false,
+                  "openRouterRouting":{"only":["one"],"order":["one","two"]}},
+        "modelOverrides":{"deepseek-v4-flash":{
+            "compat":{"supportsStore":false,"openRouterRouting":{"only":["two"]}},
+            "thinkingLevelMap":{"high":"new","off":null}
+        }}
+      }}
+    })");
+    f.write("models.json", config.dump());
+    const auto model = loadModelConfig(f.dir).model;
+    CHECK_FALSE(model.compat.supportsStore);
+    CHECK_FALSE(model.compat.supportsUsageInStreaming);
+    CHECK_FALSE(model.compat.supportsDeveloperRole);
+    CHECK(model.compat.thinkingFormat == "deepseek");
+    CHECK(model.compat.openRouterRouting.at("only")[0] == "two");
+    CHECK(model.compat.openRouterRouting.at("order").size() == 2);
+    CHECK(model.thinkingLevelMap.at("high") == "new");
+    CHECK_FALSE(model.thinkingLevelMap.at("off").has_value());
+    CHECK(model.thinkingLevelMap.at("xhigh") == "max");
+    const auto* original = findBuiltinModel("deepseek", "deepseek-v4-flash");
+    REQUIRE(original);
+    CHECK(original->model.compat.supportsUsageInStreaming);
+    CHECK(original->model.thinkingLevelMap.at("high") == "high");
+}
+
+TEST_CASE("reject bad compat fields and nested types even when a later layer overrides them") {
+    Fixture f;
+    for (const auto& value : {R"({"supportsStore":0})", R"({"supportsTemperature":true})",
+                              R"({"maxTokensField":"model"})", R"({"thinkingFormat":"custom"})",
+                              R"({"openRouterRouting":{"only":[3]}})", R"({"headers":{"key":"private"}})",
+                              R"({"chatTemplateKwargs":{"x":{"$var":"secret"}}})", "null", "[]"}) {
+        f.provider["compat"] = Json::parse(value);
+        f.provider["models"][0]["compat"] = {{"supportsStore", true}};
+        f.save();
+        CHECK_THROWS_AS(loadModelConfig(f.dir), std::invalid_argument);
+    }
+}

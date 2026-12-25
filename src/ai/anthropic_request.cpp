@@ -1,5 +1,6 @@
 #include "ai/anthropic_messages.hpp"
 #include "ai/model_replay.hpp"
+#include "ai/request_cache.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -42,7 +43,7 @@ Json inputBlocks(const std::vector<ContentBlock>& content, const Model& model, b
     return blocks;
 }
 
-Json assistantBlocks(const std::vector<ContentBlock>& content) {
+Json assistantBlocks(const std::vector<ContentBlock>& content, bool allowEmptySignature) {
     Json blocks = Json::array();
     for (const auto& block : content) {
         if (const auto* t = std::get_if<TextContent>(&block)) {
@@ -54,10 +55,10 @@ Json assistantBlocks(const std::vector<ContentBlock>& content) {
                 if (signedHere)
                     blocks.push_back({{"type", "redacted_thinking"}, {"data", *thought->thinkingSignature}});
             } else if (visible(thought->thinking)) {
-                if (signedHere)
+                if (signedHere || allowEmptySignature)
                     blocks.push_back({{"type", "thinking"},
                                       {"thinking", thought->thinking},
-                                      {"signature", *thought->thinkingSignature}});
+                                      {"signature", signedHere ? *thought->thinkingSignature : ""}});
                 else
                     blocks.push_back(textBlock(thought->thinking));
             }
@@ -73,6 +74,8 @@ Json assistantBlocks(const std::vector<ContentBlock>& content) {
 } // namespace
 
 Json buildAnthropicRequest(const Model& model, const Context& context, const StreamOptions& options) {
+    const auto& c = model.compat;
+    const auto& opts = options.inference;
     const auto limit = options.maxTokens.value_or(model.maxTokens);
     if (limit <= 0) throw std::invalid_argument("Anthropic requires positive maxTokens");
     Json messages = Json::array();
@@ -102,7 +105,7 @@ Json buildAnthropicRequest(const Model& model, const Context& context, const Str
             const auto& assistant = std::get<AssistantMessage>(message);
             if (assistant.stopReason == StopReason::Error || assistant.stopReason == StopReason::Aborted)
                 continue;
-            auto content = assistantBlocks(replay.assistant(assistant));
+            auto content = assistantBlocks(replay.assistant(assistant), c.allowEmptySignature);
             if (!content.empty())
                 messages.push_back({{"role", "assistant"}, {"content", std::move(content)}});
         }
@@ -111,10 +114,38 @@ Json buildAnthropicRequest(const Model& model, const Context& context, const Str
         {"model", model.id}, {"messages", std::move(messages)}, {"max_tokens", limit}, {"stream", true}};
     if (context.systemPrompt && !context.systemPrompt->empty())
         request["system"] = Json::array({textBlock(*context.systemPrompt)});
-    if (options.temperature) request["temperature"] = *options.temperature;
+    if (options.temperature && c.supportsTemperature && !opts.thinkingEnabled.value_or(false))
+        request["temperature"] = *options.temperature;
     for (const auto& tool : context.tools) {
         request["tools"].push_back(
             {{"name", tool.name}, {"description", tool.description}, {"input_schema", tool.parameters}});
+        if (c.supportsEagerToolInputStreaming) request["tools"].back()["eager_input_streaming"] = true;
+    }
+    if (opts.cacheRetention != CacheRetention::None) {
+        const auto control = cacheControl(c, opts.cacheRetention);
+        if (request.contains("system")) request["system"][0]["cache_control"] = control;
+        if (c.supportsCacheControlOnTools && request.contains("tools"))
+            request["tools"].back()["cache_control"] = control;
+        auto& history = request.at("messages");
+        if (!history.empty() && history.back().at("role") == "user") {
+            auto& content = history.back().at("content");
+            expandText(content);
+            if (!content.empty()) content.back()["cache_control"] = control;
+        }
+    }
+    if (model.reasoning && opts.thinkingEnabled.has_value()) {
+        if (*opts.thinkingEnabled) {
+            request["thinking"] = {{"type", c.forceAdaptiveThinking ? "adaptive" : "enabled"},
+                                   {"display", "summarized"}};
+            if (!c.forceAdaptiveThinking)
+                request["thinking"]["budget_tokens"] = opts.thinkingBudgetTokens ? opts.thinkingBudgetTokens : 1024;
+            else if (opts.reasoningEffort && !opts.reasoningEffort->empty())
+                request["output_config"] = {{"effort", *opts.reasoningEffort}};
+        } else {
+            const auto off = model.thinkingLevelMap.find("off");
+            if (off == model.thinkingLevelMap.end() || off->second)
+                request["thinking"] = {{"type", "disabled"}};
+        }
     }
     return request;
 }

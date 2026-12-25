@@ -106,6 +106,7 @@ ai::StreamOptions makeStreamOptions(const LoopHost& host) {
     ai::StreamOptions options;
     options.temperature = config.temperature;
     options.maxTokens = config.maxTokens;
+    options.inference = config.inference;
     options.headers = config.headers;
     options.timeout = config.timeout;
     options.maxRetries = config.maxRetries;

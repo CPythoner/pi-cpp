@@ -4,6 +4,7 @@
 #include <pi/ai/openai_compatible.hpp>
 
 #include "workspace.hpp"
+#include "model_compat.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -175,7 +176,7 @@ Catalog parseCatalog(const Json& doc) {
     Catalog entries;
     for (const auto& item : doc.at("providers").items()) {
         const auto& provider = item.value();
-        fields(provider, {"name", "baseUrl", "api", "apiKey", "models", "modelOverrides"});
+        fields(provider, {"name", "baseUrl", "api", "apiKey", "models", "modelOverrides", "compat"});
         const auto url = text(provider, "baseUrl");
         if (!url.empty()) validateEndpoint(url);
         const auto api = text(provider, "api");
@@ -201,10 +202,12 @@ Catalog parseCatalog(const Json& doc) {
                 const auto* entry = findBuiltinModel(item.key(), overrideItem.key());
                 if (!entry) throw Invalid("Unknown built-in model");
                 const auto& def = overrideItem.value();
-                fields(def, {"name", "reasoning", "input", "contextWindow", "maxTokens", "cost"});
+                fields(def, {"name", "reasoning", "input", "contextWindow", "maxTokens", "cost", "compat", "thinkingLevelMap"});
                 auto model = entry->model;
                 if (!url.empty()) model.baseUrl = url;
                 applyMetadata(model, def, true);
+                detail::applyModelCompat(model, provider);
+                detail::applyModelCompat(model, def);
                 bind(std::move(model));
             }
         } else if (!provider.contains("models")) {
@@ -217,7 +220,7 @@ Catalog parseCatalog(const Json& doc) {
         std::set<std::string> customIds;
         for (const auto& def : models) {
             fields(def,
-                   {"id", "name", "baseUrl", "api", "reasoning", "input", "contextWindow", "maxTokens", "cost"});
+                   {"id", "name", "baseUrl", "api", "reasoning", "input", "contextWindow", "maxTokens", "cost", "compat", "thinkingLevelMap"});
             ai::Model model;
             model.provider = item.key();
             model.id = text(def, "id");
@@ -229,6 +232,8 @@ Catalog parseCatalog(const Json& doc) {
             model.contextWindow = 128000;
             model.maxTokens = 16384;
             applyMetadata(model, def, false);
+            detail::applyModelCompat(model, provider);
+            detail::applyModelCompat(model, def);
             bind(std::move(model));
         }
     }

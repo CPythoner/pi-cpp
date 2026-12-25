@@ -32,11 +32,7 @@ def compare(pi, file, requests):
     check(expected.pop() == {"provider": "other", "modelId": "group/fast"}, "pi restore")
     check(len(expected) == len(requests), "pi request count")
     for i, (ref, (route, _, body)) in enumerate(zip(expected, requests)):
-        # The C++ default includes a tool name. pi's generic OpenAI profile omits it.
-        messages = [dict(m) for m in body["messages"] if m["role"] != "system"]
-        for message in messages:
-            if message["role"] == "tool":
-                message.pop("name", None)
+        messages = [m for m in body["messages"] if m["role"] != "system"]
         got = dict(provider="other" if route == "/v1/messages" else "local",
                    model=body["model"], messages=messages)
         check(ref == got, (i, ref, got))

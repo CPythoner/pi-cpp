@@ -9,7 +9,8 @@
 namespace pi::coding_agent {
 
 // Static pi metadata, including APIs without a pi-cpp transport. These optional
-// fields preserve upstream values (null when absent) and do not enable features.
+// fields preserve raw upstream values (null when absent). For supported APIs,
+// model also carries the resolved compatibility settings.
 struct CatalogModel {
     ai::Model model;
     nlohmann::json compat;

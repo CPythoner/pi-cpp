@@ -456,7 +456,7 @@ target_link_libraries(app PRIVATE pi::coding-agent)
 - [x] **本地通过** Tau catalog 只参考组织方式，不定义 canonical metadata。生成器只读 pi 的静态目录。
 - [x] **本地通过** user catalog override。显式 modelOverrides、部分费用、提供方地址及同名替换。范围见[目录设计](design/v0.1.3.md#m01-内置目录与用户覆盖设计)。
 - [x] **本地通过** runtime model switch + model_change entry。见[切换验收](design/v0.1.3.md#切换验收)。
-- [ ] **未开始** provider compat flags 数据驱动。
+- [ ] **开发中** provider compat flags 数据驱动。
 
 ---
 

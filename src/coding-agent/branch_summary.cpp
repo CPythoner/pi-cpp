@@ -50,6 +50,7 @@ std::string summarize(const agent::AgentLoopConfig& cfg, const ai::Context& cont
     ai::StreamOptions options;
     options.cancellation = cancellation;
     options.headers = cfg.headers;
+    options.inference = cfg.inference;
     options.apiKey = cfg.apiKey;
     if (cfg.getApiKey) {
         auto key = cfg.getApiKey(cfg.model.provider);

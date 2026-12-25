@@ -188,6 +188,29 @@ TEST_CASE("OpenAI provider core streams a successful fake HTTP response") {
     CHECK_EQ(body.at("messages")[1].at("role"), "user");
 }
 
+TEST_CASE("session affinity validates the session id and respects explicit header overrides") {
+    auto transport = std::make_shared<FakeHttpTransport>();
+    transport->response.status = 200;
+    transport->chunks = successfulChunks;
+    detail::OpenAIProviderCore provider(transport);
+    auto model = makeModel();
+    model.compat.sendSessionAffinityHeaders = true;
+    model.headers["session_id"] = "model";
+    auto opts = authenticatedOptions();
+    opts.inference.cacheRetention = ai::CacheRetention::Short;
+    opts.inference.sessionId = "a\r\nInjected: value";
+    CHECK(provider.stream(model, makeContext(), opts).result().stopReason == ai::StopReason::Error);
+    CHECK(transport->calls() == 0);
+    opts.inference.sessionId = "valid";
+    opts.headers["X-Session-Affinity"] = std::nullopt;
+    opts.headers["X-Client-Request-ID"] = "override";
+    CHECK(provider.stream(model, makeContext(), opts).result().stopReason == ai::StopReason::Stop);
+    const auto request = transport->lastRequest();
+    CHECK(request.headers.at("session_id") == "valid");
+    CHECK(request.headers.count("x-session-affinity") == 0);
+    CHECK(request.headers.at("X-Client-Request-ID") == "override");
+}
+
 TEST_CASE("OpenAI provider core reports missing authentication before HTTP") {
     auto transport = std::make_shared<FakeHttpTransport>();
     detail::OpenAIProviderCore provider(transport);

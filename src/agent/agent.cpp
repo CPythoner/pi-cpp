@@ -206,6 +206,7 @@ struct Agent::Impl : std::enable_shared_from_this<Agent::Impl> {
         config_.headers.swap(target.headers);
         config_.temperature = target.temperature;
         config_.maxTokens = target.maxTokens;
+        config_.inference = std::move(target.inference);
         switching_ = false;
     }
 

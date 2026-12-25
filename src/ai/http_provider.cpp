@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <future>
@@ -53,12 +54,30 @@ void setHeader(
 std::map<std::string, std::string> buildHeaders(
     Protocol protocol,
     const Model& model,
-    const StreamOptions& options) {
+    const StreamOptions& options,
+    bool hasTools) {
     std::map<std::string, HeaderEntry> merged;
+    const auto& inference = options.inference;
+    const auto& id = inference.sessionId;
+    const bool affinity = inference.cacheRetention != CacheRetention::None &&
+                          model.compat.sendSessionAffinityHeaders && !id.empty();
+    if (affinity && std::any_of(id.begin(), id.end(), [](unsigned char ch) {
+            return ch < 0x20 || ch > 0x7e;
+        }))
+        throw std::invalid_argument("Invalid session affinity header");
     setHeader(merged, "Content-Type", std::string("application/json"));
     setHeader(merged, "Accept", std::string("text/event-stream"));
 
     if (protocol == Protocol::Anthropic) {
+        std::string beta;
+        if (hasTools && !model.compat.supportsEagerToolInputStreaming)
+            beta = "fine-grained-tool-streaming-2025-05-14";
+        if (!model.compat.forceAdaptiveThinking) {
+            if (!beta.empty()) beta += ',';
+            beta += "interleaved-thinking-2025-05-14";
+        }
+        if (!beta.empty()) setHeader(merged, "anthropic-beta", beta);
+        if (affinity) setHeader(merged, "x-session-affinity", id);
         setHeader(merged, "anthropic-version", "2023-06-01");
         setHeader(merged, "x-api-key", options.apiKey);
     } else if (options.apiKey && !options.apiKey->empty()) {
@@ -67,6 +86,11 @@ std::map<std::string, std::string> buildHeaders(
 
     for (const auto& [name, value] : model.headers) {
         setHeader(merged, name, value);
+    }
+    if (protocol != Protocol::Anthropic && affinity) {
+        setHeader(merged, "x-session-affinity", id);
+        setHeader(merged, "session_id", id);
+        setHeader(merged, "x-client-request-id", id);
     }
     for (const auto& [name, value] : options.headers) {
         setHeader(merged, name, value);
@@ -214,7 +238,7 @@ AssistantMessageEventStream streamHttp(
             contextCopy,
             optionsCopy]() mutable {
             try {
-                auto headers = buildHeaders(protocol, modelCopy, optionsCopy);
+                auto headers = buildHeaders(protocol, modelCopy, optionsCopy, !contextCopy.tools.empty());
                 if (!hasAuthenticationHeader(protocol, headers)) {
                     decoder->fail("No API key for provider: " + modelCopy.provider);
                     return;

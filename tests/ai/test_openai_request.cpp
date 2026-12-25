@@ -65,7 +65,10 @@ TEST_CASE("OpenAI request builder maps core conversation and tool fields") {
     options.temperature = 0.25;
     options.maxTokens = 256;
 
-    const auto request = detail::buildOpenAiChatCompletionsRequest(makeModel(), context, options);
+    auto model = makeModel();
+    model.compat.maxTokensField = "max_tokens";
+    model.compat.requiresToolResultName = true;
+    const auto request = detail::buildOpenAiChatCompletionsRequest(model, context, options);
 
     CHECK_EQ(request.at("model"), "gpt-test");
     CHECK_EQ(request.at("stream"), true);
@@ -248,6 +251,7 @@ TEST_CASE("OpenAI request builder omits optional fields when not requested") {
 
     CHECK_FALSE(request.contains("temperature"));
     CHECK_FALSE(request.contains("max_tokens"));
+    CHECK_FALSE(request.contains("max_completion_tokens"));
     CHECK_FALSE(request.contains("tools"));
     CHECK_EQ(request.at("messages").size(), 1);
 }

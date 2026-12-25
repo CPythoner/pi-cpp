@@ -74,6 +74,7 @@ add_library(pi_coding_agent STATIC
     src/coding-agent/coding_agent.cpp
     src/coding-agent/config.cpp
     src/coding-agent/model_catalog.cpp
+    src/coding-agent/model_compat.cpp
     src/coding-agent/session.cpp
     src/coding-agent/session_file.cpp
     src/coding-agent/session_context.cpp

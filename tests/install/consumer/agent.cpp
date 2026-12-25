@@ -7,6 +7,9 @@ int main() {
     cfg.provider = std::make_shared<pi::ai::OpenAICompatibleProvider>();
     pi::agent::Agent runtime(cfg);
     cfg.model.id = "next";
+    cfg.model.compat.supportsStore = false;
+    cfg.inference.cacheRetention = pi::ai::CacheRetention::Short;
     runtime.switchModel(cfg);
-    return runtime.state().model.id == "next" ? 0 : 1;
+    const auto model = runtime.state().model;
+    return model.id == "next" && !model.compat.supportsStore ? 0 : 1;
 }

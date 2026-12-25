@@ -1,5 +1,7 @@
 #include <pi/coding-agent/model_catalog.hpp>
 
+#include "model_compat.hpp"
+
 #include <algorithm>
 #include <iterator>
 #include <stdexcept>
@@ -36,6 +38,7 @@ CatalogModel decode(const char* row) {
     if (data.contains("headers")) data.at("headers").get_to(model.headers);
     if (data.contains("compat")) entry.compat = data.at("compat");
     if (data.contains("thinkingLevelMap")) entry.thinkingLevelMap = data.at("thinkingLevelMap");
+    detail::applyModelCompat(model, data);
     return entry;
 }
 } // namespace
