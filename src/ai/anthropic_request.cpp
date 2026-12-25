@@ -1,4 +1,5 @@
 #include "ai/anthropic_messages.hpp"
+#include "ai/model_replay.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -41,16 +42,14 @@ Json inputBlocks(const std::vector<ContentBlock>& content, const Model& model, b
     return blocks;
 }
 
-Json assistantBlocks(const AssistantMessage& message, const Model& model) {
-    const bool same =
-        message.model == model.id && message.api == model.api && message.provider == model.provider;
+Json assistantBlocks(const std::vector<ContentBlock>& content) {
     Json blocks = Json::array();
-    for (const auto& block : message.content) {
+    for (const auto& block : content) {
         if (const auto* t = std::get_if<TextContent>(&block)) {
             if (visible(t->text)) blocks.push_back(textBlock(t->text));
         } else if (const auto* thought = std::get_if<ThinkingContent>(&block)) {
             const bool signedHere =
-                same && thought->thinkingSignature && visible(*thought->thinkingSignature);
+                thought->thinkingSignature && visible(*thought->thinkingSignature);
             if (thought->redacted) {
                 if (signedHere)
                     blocks.push_back({{"type", "redacted_thinking"}, {"data", *thought->thinkingSignature}});
@@ -77,12 +76,13 @@ Json buildAnthropicRequest(const Model& model, const Context& context, const Str
     const auto limit = options.maxTokens.value_or(model.maxTokens);
     if (limit <= 0) throw std::invalid_argument("Anthropic requires positive maxTokens");
     Json messages = Json::array();
+    ModelReplay replay(model, ModelReplay::Target::Anthropic);
     bool previousResult = false;
     for (const auto& message : context.messages) {
         if (const auto* result = std::get_if<ToolResultMessage>(&message)) {
             if (!previousResult) messages.push_back({{"role", "user"}, {"content", Json::array()}});
             messages.back()["content"].push_back({{"type", "tool_result"},
-                                                  {"tool_use_id", result->toolCallId},
+                                                  {"tool_use_id", replay.resultId(result->toolCallId)},
                                                   {"is_error", result->isError},
                                                   {"content", inputBlocks(result->content, model, true)}});
             previousResult = true;
@@ -102,7 +102,7 @@ Json buildAnthropicRequest(const Model& model, const Context& context, const Str
             const auto& assistant = std::get<AssistantMessage>(message);
             if (assistant.stopReason == StopReason::Error || assistant.stopReason == StopReason::Aborted)
                 continue;
-            auto content = assistantBlocks(assistant, model);
+            auto content = assistantBlocks(replay.assistant(assistant));
             if (!content.empty())
                 messages.push_back({{"role", "assistant"}, {"content", std::move(content)}});
         }

@@ -6,5 +6,7 @@ int main() {
     cfg.model.id = "local";
     cfg.provider = std::make_shared<pi::ai::OpenAICompatibleProvider>();
     pi::agent::Agent runtime(cfg);
-    return runtime.state().model.id == "local" ? 0 : 1;
+    cfg.model.id = "next";
+    runtime.switchModel(cfg);
+    return runtime.state().model.id == "next" ? 0 : 1;
 }

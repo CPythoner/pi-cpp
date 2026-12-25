@@ -104,16 +104,17 @@ fs::path sessionDirectory(const Options& options, bool create) {
 
 std::optional<SessionStore> startSession(const Options& options, const fs::path& root) {
     if (!options.session.empty()) {
-        if (fs::exists(options.session)) return SessionStore::open(options.session, root);
+        if (options.restoreModel || fs::exists(options.session)) return SessionStore::open(options.session, root);
         return SessionStore::create(options.session, root, sessionId());
     }
     if (!options.resume.empty() || options.continueRecent) {
-        const auto dir = sessionDirectory(options, options.continueRecent);
+        const auto dir = sessionDirectory(options, options.continueRecent && !options.restoreModel);
         std::optional<std::string> id;
         if (!options.resume.empty()) id = options.resume;
         auto store = SessionStore::find(dir, root, id);
         if (store) return store;
         if (id) throw std::runtime_error("session id not found in this workspace");
+        if (options.restoreModel) throw std::runtime_error("no session to restore in this workspace");
         const auto fresh = sessionId();
         return SessionStore::create(dir / (fresh + ".jsonl"), root, fresh);
     }
@@ -257,13 +258,28 @@ int runSession(const Options& options) {
     const auto root = fs::current_path();
     std::optional<ModelSelection> selection;
     if (!options.model.empty()) selection = ModelSelection{options.provider, options.model};
-    auto cfg = configure(options, root, selection);
-    auto store = startSession(options, root);
-    agent::AgentOptions initial;
-    if (store) {
-        initial.initialMessages = store->document().context().messages;
-        store->appendModelChange(cfg.model);
+    std::optional<SessionStore> store;
+    SessionContext context;
+    if (options.restoreModel) {
+        store = startSession(options, root);
+        if (!store) throw std::runtime_error("no session to restore");
+        context = store->document().context();
+        selection = context.model;
+        if (!selection || selection->provider.empty() || selection->model.empty())
+            throw std::runtime_error("session has no saved model");
     }
+    auto cfg = configure(options, root, selection);
+    if (options.restoreModel) {
+        (void)cfg.getApiKey(cfg.model.provider);
+    } else {
+        store = startSession(options, root);
+        if (store) context = store->document().context();
+    }
+    agent::AgentOptions initial;
+    initial.initialMessages = std::move(context.messages);
+    if (store && (!context.model || context.model->provider != cfg.model.provider ||
+                  context.model->model != cfg.model.id))
+        store->appendModelChange(cfg.model);
     auto saved = initial.initialMessages.size();
     Repl repl(options.repl && terminalColor());
     bool outputFailed = false;
@@ -388,14 +404,15 @@ int runSession(const Options& options) {
             writeLine("New session started in memory.");
         } else if (line.kind == Kind::Model) {
             if (!line.text.empty()) {
-                // The provider stream and credential callback are bound to the chosen model.
-                auto next = configure(options, root, ModelSelection{"", line.text});
-                (void)next.getApiKey(next.model.provider);
-                agent::AgentOptions history;
-                history.initialMessages = runtime->state().messages;
-                auto replacement = makeAgent(next, std::move(history));
-                if (store) store->appendModelChange(next.model);
-                runtime = std::move(replacement);
+                auto next = loadModelConfig(options.config, ModelSelection{"", line.text});
+                // Retain the same tool instances and prompt for subsequent summaries and forks.
+                next.tools = cfg.tools;
+                next.toolExecution = cfg.toolExecution;
+                next.systemPrompt = cfg.systemPrompt;
+                next.convertToLlm = cfg.convertToLlm;
+                runtime->switchModel(next, [&](const ai::Model& model) {
+                    if (store) store->appendModelChange(model);
+                });
                 cfg = std::move(next);
                 checkRestored = true;
             }

@@ -12,6 +12,7 @@ struct Options {
     bool projectInstructions = false;
     bool approvalInput = false;
     bool continueRecent = false;
+    bool restoreModel = false;
     bool noSession = false;
     bool autoCompact = true;
     std::string resume;

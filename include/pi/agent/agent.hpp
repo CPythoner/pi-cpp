@@ -165,6 +165,15 @@ public:
     // method is named continueRun().
     std::future<void> continueRun();
 
+    // Between runs, replace model, provider/streamFn, credentials, headers,
+    // temperature and maxTokens. Preserve history, queues, tools, listeners,
+    // system prompt, callbacks and retry/timeout policy. A configured key
+    // resolver is checked before the optional synchronous commit (e.g. a
+    // session append). Failure leaves the old binding in place. The callback
+    // runs without the state lock. New runs and nested switches are rejected.
+    void switchModel(AgentLoopConfig target,
+                     const std::function<void(const ai::Model&)>& beforeCommit = {});
+
     // Queue a message to be injected at the next steering drain point.
     void steer(AgentMessage message);
     // Queue a message to be processed after the agent would otherwise stop.

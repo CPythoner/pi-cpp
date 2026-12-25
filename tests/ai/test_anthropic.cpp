@@ -119,3 +119,37 @@ TEST_CASE("Anthropic requires credentials and observes pre-cancellation") {
     options.cancellation->request();
     CHECK(client.stream(model, {}, options).result().stopReason == StopReason::Aborted);
 }
+
+TEST_CASE("foreign tool IDs remain paired across parallel results and repeated turns") {
+    Model target;
+    target.id = "target";
+    target.api = "anthropic-messages";
+    target.provider = "gateway";
+    target.maxTokens = 512;
+    const std::string raw = "call.😀";
+    const std::string longId(80, 'a');
+    AssistantMessage foreign;
+    foreign.model = "old";
+    foreign.content = {ToolCall{raw, "read", Json::object(), {}},
+                       ToolCall{longId, "read", Json::object(), {}}};
+    auto result = [](const std::string& id) {
+        return ToolResultMessage{id, "read", {TextContent{"ok", {}}}, {}, false, 1};
+    };
+    AssistantMessage local;
+    local.model = target.id;
+    local.api = target.api;
+    local.provider = target.provider;
+    local.content = {ToolCall{raw, "read", Json::object(), {}}};
+    Context context;
+    context.messages = {foreign, result(longId), result(raw), local, result(raw)};
+    const auto messages = detail::buildAnthropicRequest(target, context, {}).at("messages");
+    CHECK(messages[0]["content"][0]["id"] == "call___");
+    CHECK(messages[1]["content"][1]["tool_use_id"] == "call___");
+    CHECK(messages[0]["content"][1]["id"] == longId.substr(0, 64));
+    CHECK(messages[1]["content"][0]["tool_use_id"] == longId.substr(0, 64));
+    CHECK(messages[2]["content"][0]["id"] == raw);
+    CHECK(messages[3]["content"][0]["tool_use_id"] == raw);
+    foreign.content.emplace_back(ToolCall{longId + "x", "read", Json::object(), {}});
+    context.messages = {foreign};
+    CHECK_THROWS_AS(detail::buildAnthropicRequest(target, context, {}), std::invalid_argument);
+}

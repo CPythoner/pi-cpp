@@ -34,3 +34,4 @@ python3 tests/reference/run_print_differential.py --pi-root "$pi_root" --cpp-run
 cmake --build --preset release --parallel "$jobs" --target anthropic_consumer
 python3 tests/reference/test_anthropic_http.py --pi-root "$pi_root" \
     --cpp-runner build/release/tests/anthropic_consumer --cli build/release/picpp
+python3 tests/reference/test_model_switch.py build/release/picpp build/sdk-consumers/config_consumer "$pi_root"

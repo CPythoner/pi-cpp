@@ -26,6 +26,7 @@ Usage:
   --session FILE             Create or continue a private v3 JSONL file
   --continue                 Continue the latest workspace session or create one
   --resume ID                Resume a workspace session by exact header ID
+  --restore-model            Use the saved model from an existing session (requires trusted config)
   --session-dir DIR          Discovery and /save directory (default: CONFIG/sessions)
   --no-auto-compact          Disable automatic REPL summaries and overflow recovery
   --no-session               Keep history in memory and disable /save, /tree, /fork, /compact
@@ -102,6 +103,8 @@ Options parse(const std::vector<std::string>& args) {
             options.sessionDir = std::filesystem::u8path(value());
         else if (arg == "--continue")
             options.continueRecent = true;
+        else if (arg == "--restore-model")
+            options.restoreModel = true;
         else if (arg == "--resume")
             options.resume = value();
         else if (arg == "--no-auto-compact")
@@ -124,6 +127,9 @@ Options parse(const std::vector<std::string>& args) {
     options.repl = !seen.count("--print") && !seen.count("--mode") && !options.approvalInput &&
                    terminalInput() && terminalOutput();
     if (!options.provider.empty() && options.model.empty()) throw Usage("--provider requires --model");
+    if (options.restoreModel && (!options.model.empty() ||
+        (options.session.empty() && options.resume.empty() && !options.continueRecent)))
+        throw Usage("--restore-model requires --session, --resume or --continue and conflicts with --model");
     if (seen.count("--session") + seen.count("--no-session") + seen.count("--continue") +
             seen.count("--resume") > 1 ||
         (options.noSession && !options.sessionDir.empty()))

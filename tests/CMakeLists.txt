@@ -133,6 +133,10 @@ if(PROJECT_IS_TOP_LEVEL)
             "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_anthropic_http.py"
             --cpp-runner $<TARGET_FILE:anthropic_consumer> --cli $<TARGET_FILE:picpp>)
         set_tests_properties(test_anthropic_http PROPERTIES TIMEOUT 60)
+        add_test(NAME test_model_switch COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_model_switch.py"
+            $<TARGET_FILE:picpp> $<TARGET_FILE:config_consumer>)
+        set_tests_properties(test_model_switch PROPERTIES TIMEOUT 75)
         add_test(NAME test_config_http COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/reference/test_config_http.py"
             --cpp-runner $<TARGET_FILE:config_consumer>)

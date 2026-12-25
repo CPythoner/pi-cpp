@@ -1,4 +1,5 @@
 #include "ai/openai_request.hpp"
+#include "ai/model_replay.hpp"
 
 #include <string>
 #include <string_view>
@@ -80,16 +81,16 @@ nlohmann::json userContent(const UserContent& content) {
     return parts;
 }
 
-nlohmann::json assistantMessage(const AssistantMessage& message) {
+nlohmann::json assistantMessage(const std::vector<ContentBlock>& content, const std::string& provider) {
     nlohmann::json result;
     result["role"] = "assistant";
 
-    const auto text = textOnly(message.content);
-    const auto thinkingBlocks = nonEmptyThinkingBlocks(message.content);
+    const auto text = textOnly(content);
+    const auto thinkingBlocks = nonEmptyThinkingBlocks(content);
     if (!thinkingBlocks.empty() && thinkingBlocks.front()->thinkingSignature &&
         !thinkingBlocks.front()->thinkingSignature->empty()) {
         auto signature = *thinkingBlocks.front()->thinkingSignature;
-        if (message.provider == "opencode-go" && signature == "reasoning") {
+        if (provider == "opencode-go" && signature == "reasoning") {
             signature = "reasoning_content";
         }
         result[signature] = joinedThinking(thinkingBlocks);
@@ -97,7 +98,7 @@ nlohmann::json assistantMessage(const AssistantMessage& message) {
 
     nlohmann::json toolCalls = nlohmann::json::array();
     nlohmann::json reasoningDetails = nlohmann::json::array();
-    for (const auto& block : message.content) {
+    for (const auto& block : content) {
         if (const auto* call = std::get_if<ToolCall>(&block)) {
             toolCalls.push_back({
                 {"id", call->id},
@@ -135,7 +136,7 @@ nlohmann::json assistantMessage(const AssistantMessage& message) {
     return result;
 }
 
-nlohmann::json toOpenAiMessage(const Message& message) {
+nlohmann::json toOpenAiMessage(const Message& message, ModelReplay& replay) {
     return std::visit(
         Overload{
             [](const UserMessage& user) {
@@ -144,13 +145,13 @@ nlohmann::json toOpenAiMessage(const Message& message) {
                     {"content", userContent(user.content)},
                 };
             },
-            [](const AssistantMessage& assistant) {
-                return assistantMessage(assistant);
+            [&](const AssistantMessage& assistant) {
+                return assistantMessage(replay.assistant(assistant), assistant.provider);
             },
-            [](const ToolResultMessage& toolResult) {
+            [&](const ToolResultMessage& toolResult) {
                 nlohmann::json result{
                     {"role", "tool"},
-                    {"tool_call_id", toolResult.toolCallId},
+                    {"tool_call_id", replay.resultId(toolResult.toolCallId)},
                     {"content", textOnly(toolResult.content)},
                 };
                 if (!toolResult.toolName.empty()) {
@@ -180,8 +181,14 @@ nlohmann::json buildOpenAiChatCompletionsRequest(
             {"content", *context.systemPrompt},
         });
     }
+    ModelReplay replay(model, ModelReplay::Target::OpenAI);
     for (const auto& message : context.messages) {
-        messages.push_back(toOpenAiMessage(message));
+        const auto* assistant = std::get_if<AssistantMessage>(&message);
+        if (assistant && (assistant->stopReason == StopReason::Error ||
+                          assistant->stopReason == StopReason::Aborted)) continue;
+        auto wire = toOpenAiMessage(message, replay);
+        if (assistant && wire.at("content") == "" && !wire.contains("tool_calls")) continue;
+        messages.push_back(std::move(wire));
     }
     request["messages"] = std::move(messages);
 

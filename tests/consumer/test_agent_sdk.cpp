@@ -184,3 +184,74 @@ TEST_CASE("agent sdk is independently consumable") {
     CHECK(eventTypes.front() == "other");
     CHECK(eventTypes.back() == "agent_end");
 }
+
+TEST_CASE("switchModel commits only while idle and keeps the Agent, tools, queues and transcript") {
+    using namespace pi;
+    agent::AgentLoopConfig current;
+    current.model = consumerModel();
+    current.apiKey = "old-key";
+    current.headers["X-Old"] = "old-header";
+    current.systemPrompt = "preserve";
+    current.tools.push_back(std::make_shared<EchoTool>());
+    current.provider = std::make_shared<ConsumerProvider>(
+        std::vector<std::vector<ai::AssistantMessageEvent>>{textResponse(current.model, "old response")});
+    agent::Agent runtime(current);
+    agent::AgentLoopConfig next;
+    next.model = current.model;
+    next.model.api = "anthropic-messages";
+    next.model.provider = "new";
+    next.headers["X-New"] = "new-header";
+    int requests = 0;
+    bool bound = false;
+    std::string key = "new-key";
+    next.getApiKey = [&](const std::string& provider) {
+        if (provider != "new" || key.empty()) throw std::invalid_argument("key unavailable");
+        return key;
+    };
+    next.streamFn = [&](const ai::Model& model, const ai::Context& ctx, const ai::StreamOptions& options) {
+        ++requests;
+        bound = model.provider == "new" && options.apiKey == "rotated" &&
+                options.headers == next.headers && ctx.systemPrompt == "preserve" &&
+                ctx.messages.size() == 3 && ctx.tools.size() == 1;
+        auto stream = ai::createAssistantMessageEventStream();
+        for (auto& ev : textResponse(model, "new response")) stream.push(ev);
+        return stream;
+    };
+    int starts = 0, rejected = 0, commits = 0;
+    runtime.subscribe([&](const agent::AgentEvent& ev) {
+        if (!std::holds_alternative<agent::EvAgentStart>(ev)) return;
+        ++starts;
+        try { runtime.switchModel(next); } catch (const std::logic_error&) { ++rejected; }
+    });
+    runtime.prompt("first").get();
+    key.clear();
+    auto save = [&](const ai::Model&) { ++commits; };
+    CHECK_THROWS_AS(runtime.switchModel(next, save), std::invalid_argument);
+    CHECK(commits == 0);
+    key = "new-key";
+    CHECK_THROWS_AS(runtime.switchModel(next, [](const ai::Model&) {
+        throw std::runtime_error("cannot append");
+    }), std::runtime_error);
+    CHECK(runtime.state().model.provider == "consumer");
+    ai::UserMessage queued;
+    queued.content = "queued";
+    runtime.followUp(queued);
+    runtime.switchModel(next, [&](const ai::Model& model) {
+        CHECK(runtime.state().model.provider == "consumer");
+        CHECK(model.provider == "new");
+        CHECK_THROWS_AS(runtime.switchModel(next), std::logic_error);
+        CHECK_THROWS_AS(runtime.prompt("too early"), std::logic_error);
+        CHECK_THROWS_AS(runtime.continueRun(), std::logic_error);
+        ++commits;
+    });
+    CHECK(commits == 1);
+    CHECK(runtime.state().messages.size() == 2);
+    key = "rotated";
+    runtime.continueRun().get();
+    CHECK(starts == 2);
+    CHECK(rejected == 2);
+    CHECK(requests == 1);
+    CHECK(bound);
+    CHECK(runtime.state().messages.size() == 4);
+    CHECK(runtime.state().model.provider == "new");
+}

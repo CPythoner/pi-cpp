@@ -127,8 +127,11 @@ TEST_CASE("OpenAI request builder maps multimodal user content to data URI parts
 
 TEST_CASE("OpenAI request builder replays thinking by its signature field") {
     ai::Context context;
+    auto target = makeModel();
     ai::AssistantMessage assistant;
-    assistant.provider = "openai";
+    assistant.provider = target.provider;
+    assistant.api = target.api;
+    assistant.model = target.id;
     assistant.content.emplace_back(ai::ThinkingContent{
         "first thought",
         std::optional<std::string>{"reasoning_content"},
@@ -143,7 +146,7 @@ TEST_CASE("OpenAI request builder replays thinking by its signature field") {
     context.messages.emplace_back(std::move(assistant));
 
     const auto request = detail::buildOpenAiChatCompletionsRequest(
-        makeModel(),
+        target,
         context,
         ai::StreamOptions{});
 
@@ -156,8 +159,12 @@ TEST_CASE("OpenAI request builder replays thinking by its signature field") {
 
 TEST_CASE("OpenAI request builder normalizes opencode reasoning signature") {
     ai::Context context;
+    auto target = makeModel();
+    target.provider = "opencode-go";
     ai::AssistantMessage assistant;
-    assistant.provider = "opencode-go";
+    assistant.provider = target.provider;
+    assistant.api = target.api;
+    assistant.model = target.id;
     assistant.content.emplace_back(ai::ThinkingContent{
         "thought",
         std::optional<std::string>{"reasoning"},
@@ -167,7 +174,7 @@ TEST_CASE("OpenAI request builder normalizes opencode reasoning signature") {
     context.messages.emplace_back(std::move(assistant));
 
     const auto request = detail::buildOpenAiChatCompletionsRequest(
-        makeModel(),
+        target,
         context,
         ai::StreamOptions{});
 
@@ -178,7 +185,11 @@ TEST_CASE("OpenAI request builder normalizes opencode reasoning signature") {
 
 TEST_CASE("OpenAI request builder restores JSON tool reasoning details") {
     ai::Context context;
+    auto target = makeModel();
     ai::AssistantMessage assistant;
+    assistant.provider = target.provider;
+    assistant.api = target.api;
+    assistant.model = target.id;
     assistant.content.emplace_back(ai::ToolCall{
         "call-1",
         "read",
@@ -189,7 +200,7 @@ TEST_CASE("OpenAI request builder restores JSON tool reasoning details") {
     context.messages.emplace_back(std::move(assistant));
 
     const auto request = detail::buildOpenAiChatCompletionsRequest(
-        makeModel(),
+        target,
         context,
         ai::StreamOptions{});
 
@@ -203,7 +214,11 @@ TEST_CASE("OpenAI request builder restores JSON tool reasoning details") {
 
 TEST_CASE("OpenAI request builder ignores opaque non-JSON tool signatures") {
     ai::Context context;
+    auto target = makeModel();
     ai::AssistantMessage assistant;
+    assistant.provider = target.provider;
+    assistant.api = target.api;
+    assistant.model = target.id;
     assistant.content.emplace_back(ai::ToolCall{
         "call-1",
         "read",
@@ -213,7 +228,7 @@ TEST_CASE("OpenAI request builder ignores opaque non-JSON tool signatures") {
     context.messages.emplace_back(std::move(assistant));
 
     const auto request = detail::buildOpenAiChatCompletionsRequest(
-        makeModel(),
+        target,
         context,
         ai::StreamOptions{});
 
@@ -235,4 +250,29 @@ TEST_CASE("OpenAI request builder omits optional fields when not requested") {
     CHECK_FALSE(request.contains("max_tokens"));
     CHECK_FALSE(request.contains("tools"));
     CHECK_EQ(request.at("messages").size(), 1);
+}
+
+TEST_CASE("cross-model replay strips private fields and pairs normalized tool ids") {
+    auto target = makeModel();
+    ai::AssistantMessage source;
+    source.model = target.id;
+    source.provider = target.provider;
+    source.api = target.api;
+    SUBCASE("different model") { source.model = "other"; }
+    SUBCASE("different protocol") { source.api = "anthropic-messages"; }
+    SUBCASE("different provider") { source.provider = "remote"; }
+    const std::string id = "tool.a|opaque";
+    source.content = {ai::ThinkingContent{"visible", "foreign-signature", false},
+                      ai::ThinkingContent{"hidden", "opaque", true}, ai::TextContent{" answer", {}},
+                      ai::ToolCall{id, "read", nlohmann::json::object(), R"({"data":"private"})"}};
+    ai::Context context;
+    context.messages = {source, ai::ToolResultMessage{id, "read", {ai::TextContent{"ok", {}}}, {}, false, 1}};
+    const auto before = nlohmann::json(context.messages);
+    const auto messages = detail::buildOpenAiChatCompletionsRequest(target, context, {}).at("messages");
+    CHECK(messages[0]["content"] == "visible answer");
+    CHECK_FALSE(messages[0].contains("foreign-signature"));
+    CHECK_FALSE(messages[0].contains("reasoning_details"));
+    CHECK(messages[0]["tool_calls"][0]["id"] == "tool_a");
+    CHECK(messages[1]["tool_call_id"] == "tool_a");
+    CHECK(nlohmann::json(context.messages) == before);
 }

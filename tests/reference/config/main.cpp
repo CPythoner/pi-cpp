@@ -30,6 +30,29 @@ int main(int argc, char** argv) {
             }
             return 0;
         }
+        if (argc == 2 && std::string(argv[1]) == "switch") {
+            auto store = SessionStore::create("switch.jsonl", ".", "switch-test");
+            auto initial = loadModelConfig(".");
+            CodingAgent app(".", initial);
+            auto& runtime = app.agent();
+            auto record = [&](const pi::ai::Model& m) { store.appendModelChange(m); };
+            record(initial.model);
+            std::size_t saved = 0;
+            auto ask = [&](const char* prompt) {
+                runtime.prompt(prompt).get();
+                const auto state = runtime.state();
+                if (state.errorMessage) throw std::runtime_error(*state.errorMessage);
+                for (; saved < state.messages.size(); ++saved) store.appendMessage(state.messages[saved]);
+            };
+            ask("first");
+            auto other = loadModelConfig(".", ModelSelection{"other", "group/fast"});
+            runtime.switchModel(other, record);
+            ask("second");
+            runtime.switchModel(initial, record);
+            ask("third");
+            runtime.switchModel(other, record);
+            return 0;
+        }
         std::optional<ModelSelection> selection;
         if (argc == 4)
             selection = ModelSelection{argv[2], argv[3]};

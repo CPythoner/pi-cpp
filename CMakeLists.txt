@@ -29,6 +29,7 @@ add_library(pi_ai STATIC
     src/ai/sse_parser.cpp
     src/ai/streaming_json.cpp
     src/ai/openai_request.cpp
+    src/ai/model_replay.cpp
     src/ai/openai_completions_decoder.cpp
     src/ai/http_provider.cpp
     src/ai/anthropic_request.cpp
